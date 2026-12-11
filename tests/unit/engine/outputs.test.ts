@@ -40,6 +40,7 @@ function build(original: string, made: Made[], mode: "full" | "quick" = "full"):
 }
 
 const unclear: Partial<Point> = { label: "unclear" };
+const excluded: Partial<Point> = { exclusion: true };
 
 const asked = (r: ReviewResult) => [...r.questions, ...r.moreQuestions];
 const askedAbout = (r: ReviewResult) => asked(r).flatMap((q) => q.decisions);
@@ -158,6 +159,136 @@ describe("follow-ups", () => {
   test("a blog asks who writes it", () => {
     const r = build("A website with a blog", [["blog", "purpose"]]);
     expect(askedAbout(r)).toContain("blog-who");
+  });
+});
+
+describe("a follow-up point that only names the feature is a feature", () => {
+  test("an Unclear blog is a yes or no, not 'who writes it'", () => {
+    const r = build("Maybe a blog later", [["blog", "blog-who", unclear]]);
+    expect(textOf(r)).toContain('You said "blog". Should that be part of this project: yes, no, or later?');
+    expect(askedAbout(r)).not.toContain("blog-who");
+  });
+
+  test("asking for a login does not say who can sign up", () => {
+    const r = build("We need login", [["login", "login-who"]]);
+    expect(askedAbout(r)).toContain("login-who");
+    expect(r.points.find((p) => p.label === "confirmed")?.decision).toBe("purpose");
+  });
+
+  test("a refused login is a refused feature", () => {
+    const r = build("No login needed", [["login", "login-who", { exclusion: true, title: "Login" }]]);
+    expect(r.points[0]).toMatchObject({ decision: "purpose", exclusion: true });
+    expect(lines(r, "exclusions")).toEqual(["Login"]);
+  });
+
+  test("an answer stays an answer", () => {
+    const r = build("Login for staff, cash on delivery", [
+      ["Login for staff", "login-who"],
+      ["cash on delivery", "ordering-payment"],
+    ]);
+    expect(r.points.slice(0, 2).map((p) => p.decision)).toEqual(["ordering-payment", "login-who"]);
+  });
+
+  test("the same words are not listed twice", () => {
+    const r = build("We want a blog", [
+      ["blog", "purpose"],
+      ["blog", "blog-who"],
+    ]);
+    expect(r.points.filter((p) => p.label === "confirmed")).toHaveLength(1);
+    expect(r.checklist).toHaveLength(1);
+  });
+});
+
+describe("a website only if the client really asked for one", () => {
+  test.each([
+    ["No website for now, just a logo.", [["No website", "deliverable", excluded], ["logo", "deliverable"]]],
+    ["Need website or app, you tell which is better.", [["website or app", "deliverable", unclear]]],
+    ["Not a website pa, we need an app.", [["website", "deliverable", unclear]]],
+    ["We have a construction site, need a banner.", [["site", "deliverable", unclear]]],
+    ["Mail info@my-website.com for the poster", []],
+  ] as [string, Made[]][])("%s", (text, made) => {
+    const r = build(text, made);
+    expect(r.projectType).toBe("general");
+    expect(textOf(r)).not.toMatch(/website do for you|Which pages|hosting/);
+  });
+
+  test("a later clean mention still counts", () => {
+    const r = build("We don't have a website yet. Need a website.", [["website", "deliverable", unclear]]);
+    expect(r.projectType).toBe("website");
+  });
+});
+
+describe("no follow-up question without its trigger", () => {
+  test.each([
+    ["Need a website. No online ordering. People pay by cash at shop.", "pay by cash", "ordering-payment"],
+    ["Website venum. Maybe we will update the timings ourselves.", "update the timings", "booking-timetable"],
+  ] as const)("%s", (text, words, decision) => {
+    const r = build(text, [[words, decision, unclear]]);
+    expect(textOf(r)).not.toMatch(/online ordering|booking/i);
+    expect(textOf(r)).toContain(`You said "${words}". Can you tell me exactly what you need?`);
+  });
+
+  test("with the trigger it keeps its own question", () => {
+    const r = build("Need online ordering. Maybe cash on delivery.", [
+      ["online ordering", "purpose"],
+      ["cash on delivery", "ordering-payment", unclear],
+    ]);
+    expect(askedAbout(r)).toContain("ordering-payment");
+  });
+});
+
+describe("what is not asked, and what still is", () => {
+  test("a refused logo is not asked for", () => {
+    const r = build("Need a website. No logo needed.", [
+      ["website", "deliverable"],
+      ["No logo needed", "deliverable", excluded],
+    ]);
+    expect(textOf(r)).toContain("Who will provide the text and photos?");
+  });
+
+  test("a logo job is still a logo job when the AI is unsure or away", () => {
+    const r = build("Need a logo for my shop.", [["logo", "deliverable", unclear]], "quick");
+    expect(askedAbout(r)).not.toContain("content");
+    const both = build("Need a logo and a website.", [["logo", "deliverable", unclear]], "quick");
+    expect(askedAbout(both)).toContain("content");
+  });
+
+  test.each([
+    ["I have a domain.", "I have a domain", "Do you already have hosting?", "Hosting"],
+    ["I have hosting.", "I have hosting", "Do you already have a domain name?", "Domain name"],
+  ])("%s leaves the other half open", (extra, words, question, title) => {
+    const r = build(`Need a website. ${extra}`, [
+      ["website", "deliverable"],
+      [words, "hosting"],
+    ]);
+    expect(textOf(r)).toContain(question);
+    expect(r.points.find((p) => p.label === "missing" && p.decision === "hosting")?.title).toBe(title);
+  });
+
+  test("a second, unsure deliverable is still asked about", () => {
+    const r = build("I need a website. Maybe an app also later.", [
+      ["website", "deliverable"],
+      ["app", "deliverable", unclear],
+    ]);
+    expect(textOf(r)).toContain('You said "app". Should that be part of this project: yes, no, or later?');
+    expect(lines(r, "deliverables")).toEqual(["Website", 'To be confirmed. The client said "app".']);
+  });
+
+  test("an unsure extra about the budget is still asked about", () => {
+    const r = build("Budget is 15000. Can stretch a bit.", [
+      ["15000", "budget"],
+      ["Can stretch a bit", "budget", unclear],
+    ]);
+    expect(textOf(r)).toContain('You said "Can stretch a bit". What budget range do you have in mind?');
+    expect(lines(r, "budget")).toHaveLength(2);
+  });
+
+  test("the same feature said twice is listed once", () => {
+    const r = build("Want online ordering. Ordering is must.", [
+      ["online ordering", "purpose"],
+      ["Ordering", "ordering-payment"],
+    ]);
+    expect(r.checklist).toHaveLength(1);
   });
 });
 

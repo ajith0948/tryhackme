@@ -34,6 +34,7 @@ The decisions:
 Rules:
 - One point for each idea. "A modern website" is two points: "website" and "modern".
 - "About 5 pages", "before Diwali", "next month" and "like Apple" are unclear.
+- For content, the quote includes who sends it, such as "I'll send the photos".
 - If two statements disagree, label both unclear.
 - Do not list what is missing. That is worked out later.
 - If the message asks for no work, return no points.`;

@@ -18,6 +18,7 @@ import {
 } from "@/contract";
 import {
   ALL_CONTENT,
+  ANSWERS,
   ASK_LOGO_SIZE,
   ASK_LOGO_USE,
   ASK_MISSING,
@@ -28,20 +29,26 @@ import {
   CONTENT_ITEMS,
   DECISIONS,
   HEADINGS,
+  HOSTING_ITEMS,
   LOGO,
   OTHER_DELIVERABLE,
   TRIGGERS,
   TURNED_OFF_BY,
   WEBSITE,
+  WEBSITE_FOR_SURE,
   WEBSITE_SIZE_TITLE,
   type FollowUp,
 } from "./decisions";
+import { clauseSignal } from "./clauses";
+import { maskContacts } from "./text";
 
 const ABSENT = "Not mentioned in the message.";
 const ABSENT_QUICK = "No matching words found. It may be stated in other words.";
 const NO_PAGE_LIST = "No full list of pages given.";
 
 const isFollowUp = (d: DecisionId): d is FollowUp => d in TRIGGERS;
+/** An Unclear point of these gets its line and question even when another point settles the decision. */
+const ALWAYS_SHOWN = new Set<DecisionId>(["deliverable", "budget"]);
 
 /** The client's words as shown inside our sentences: a line break must not break the sentence. */
 const oneLine = (text: string) => text.replace(/\s+/g, " ");
@@ -59,17 +66,59 @@ const inOrder = (a: Point, b: Point) =>
 
 export function guessProjectType(text: string, points: Point[]): "website" | "general" {
   const deliverables = points.filter((p) => p.decision === "deliverable" && !p.exclusion);
-  if (deliverables.length > 0) {
-    return deliverables.some((p) => WEBSITE.test(quoteText(p))) ? "website" : "general";
-  }
-  let rest = text;
+  const confirmed = deliverables.filter((p) => p.label === "confirmed");
+  if (confirmed.length > 0) return confirmed.some((p) => WEBSITE.test(quoteText(p))) ? "website" : "general";
+  if (deliverables.length > 0 && !deliverables.some((p) => WEBSITE.test(quoteText(p)))) return "general";
+
+  // Nothing Confirmed: a website word counts only without a "no" or a choice next to it.
+  let rest = maskContacts(text);
   for (const p of points) {
     if (p.label !== "confirmed" || !p.exclusion || !p.quote) continue;
     const { start, end } = p.quote;
     rest = rest.slice(0, start) + " ".repeat(end - start) + rest.slice(end);
   }
-  return WEBSITE.test(rest) ? "website" : "general";
+  const asked = [...rest.matchAll(new RegExp(WEBSITE_FOR_SURE.source, "giu"))].some((m) => {
+    const signal = clauseSignal(rest, { text: m[0], start: m.index, end: m.index + m[0].length });
+    return signal !== "negation" && signal !== "option";
+  });
+  return asked ? "website" : "general";
 }
+
+/** A follow-up point that only names the feature is about the feature, so it counts as `purpose`. */
+function asFeatures(points: Point[]): Point[] {
+  const sameWords = (a: Point, b: Point) => a.quote?.start === b.quote?.start && a.quote?.end === b.quote?.end;
+  const result: Point[] = [];
+  const named: Point[] = [];
+  for (const point of points) {
+    const { decision } = point;
+    if (isFollowUp(decision) && !ANSWERS[decision].test(quoteText(point))) {
+      named.push({ ...point, decision: "purpose", category: "features" });
+    } else {
+      result.push(point);
+    }
+  }
+  const lower = (p: Point) => quoteText(p).toLowerCase();
+  for (const point of named) {
+    const alreadyThere = result.some(
+      (other) =>
+        other.decision === "purpose" &&
+        (sameWords(other, point) || (!point.exclusion && !other.exclusion && lower(other).includes(lower(point)))),
+    );
+    if (!alreadyThere) result.push(point);
+  }
+
+  // An Unclear follow-up with no trigger would ask about ordering or bookings the client never mentioned.
+  const triggered = (d: FollowUp) =>
+    result.some((p) => p.label === "confirmed" && !p.exclusion && mentionsTrigger(d, p));
+  return result.map((p) =>
+    p.label === "unclear" && isFollowUp(p.decision) && !triggered(p.decision)
+      ? { ...p, decision: "other" as const, category: "constraints" as const }
+      : p,
+  );
+}
+
+const mentionsTrigger = (d: FollowUp, p: Point) =>
+  TRIGGERS[d].test(quoteText(p).replace(/\bin\s+order\s+to\b/gi, " "));
 
 /** Everything the brief, checklist and questions need to know about the points. */
 function study(original: string, points: Point[]) {
@@ -83,20 +132,30 @@ function study(original: string, points: Point[]) {
   const unclearOf = (d: DecisionId) => unclear.filter((p) => p.decision === d);
   const settled = (d: DecisionId) => confirmedOf(d).length > 0;
 
+  // With nothing Confirmed (the AI unsure or away), go by what was mentioned, if nothing else was.
   const delivered = confirmedOf("deliverable");
+  const basis = delivered.length > 0 ? delivered : unclearOf("deliverable");
   const logoOnly =
-    delivered.length > 0 &&
-    delivered.every((p) => LOGO.test(quoteText(p)) && !OTHER_DELIVERABLE.test(quoteText(p)));
+    basis.length > 0 &&
+    basis.every((p) => LOGO.test(quoteText(p)) && !OTHER_DELIVERABLE.test(quoteText(p))) &&
+    (delivered.length > 0 || !OTHER_DELIVERABLE.test(original));
+  const refusedLogo = exclusions.some((p) => p.decision === "deliverable" && LOGO.test(quoteText(p)));
+
+  /** The client named a domain but not hosting, or the other way round. */
+  const hostingNamed = HOSTING_ITEMS.filter((item) =>
+    confirmedOf("hosting").some((p) => item.mentions.test(quoteText(p))),
+  );
+  const hostingLeft =
+    hostingNamed.length === 1 && type === "website" ? HOSTING_ITEMS.find((item) => item !== hostingNamed[0]) : undefined;
 
   const turnedOff = (d: DecisionId) => {
     const mentions = TURNED_OFF_BY[d];
     return mentions !== undefined && exclusions.some((p) => mentions.test(quoteText(p)));
   };
-  const triggered = (d: FollowUp, p: Point) => TRIGGERS[d].test(quoteText(p).replace(/\bin\s+order\s+to\b/gi, " "));
   const applies = (d: DecisionId) => {
     if (d === "other" || turnedOff(d)) return false;
     if (d === "hosting") return type === "website";
-    return isFollowUp(d) ? confirmed.some((p) => triggered(d, p)) : true;
+    return isFollowUp(d) ? confirmed.some((p) => mentionsTrigger(d, p)) : true;
   };
 
   /** What the client may still have to supply. */
@@ -106,17 +165,20 @@ function study(original: string, points: Point[]) {
         const supplied = confirmedOf("content").some(
           (p) => mentions.test(quoteText(p)) || ALL_CONTENT.test(quoteText(p)),
         );
-        const weMakeIt = name === "logo" && delivered.some((p) => mentions.test(quoteText(p)));
-        return !supplied && !weMakeIt;
+        const notOurs = name === "logo" && (refusedLogo || delivered.some((p) => mentions.test(quoteText(p))));
+        return !supplied && !notOurs;
       }).map(([name]) => name);
 
-  const isMissing = (d: DecisionId) =>
-    d === "content" ? items.length > 0 : applies(d) && !settled(d) && unclearOf(d).length === 0;
+  const isMissing = (d: DecisionId) => {
+    if (d === "content") return items.length > 0;
+    if (d === "hosting" && hostingLeft) return true;
+    return applies(d) && !settled(d) && unclearOf(d).length === 0;
+  };
 
   /** Still needs an answer from the client. */
   const open = (d: DecisionId) => !turnedOff(d) && !settled(d) && (unclearOf(d).length > 0 || applies(d));
 
-  return { type, logoOnly, confirmed, exclusions, unclear, confirmedOf, unclearOf, settled, triggered, items, isMissing, open };
+  return { type, logoOnly, hostingLeft, confirmed, exclusions, unclear, confirmedOf, unclearOf, settled, items, isMissing, open };
 }
 
 type Study = ReturnType<typeof study>;
@@ -128,6 +190,7 @@ function missingPoints(s: Study, mode: "full" | "quick"): Point[] {
     let { title } = DECISIONS[decision];
     if (decision === "content") title = `Who supplies the ${listed(s.items)}`;
     if (decision === "size" && s.type === "website") title = WEBSITE_SIZE_TITLE;
+    if (decision === "hosting" && s.hostingLeft) title = s.hostingLeft.title;
     return {
       id: "",
       label: "missing",
@@ -164,7 +227,7 @@ function buildBrief(s: Study, missing: Point[]): BriefField[] {
       const lines: Line[] = [];
       const unclear = s.unclearOf(d);
       if (d === "purpose" || d === "other") lines.push(...unclear.map((p) => tbcLine([p])));
-      else if (unclear.length > 0 && !s.settled(d)) lines.push(tbcLine(unclear));
+      else if (unclear.length > 0 && (!s.settled(d) || ALWAYS_SHOWN.has(d))) lines.push(tbcLine(unclear));
       for (const point of missing.filter((p) => p.decision === d)) {
         const named = field === "responsibilities" || (field === "purpose" && d !== "purpose");
         const text = named ? `${point.title}: to be confirmed` : "To be confirmed";
@@ -190,7 +253,7 @@ function buildChecklist(s: Study): ChecklistItem[] {
       const names: string[] = [];
       if (p === firstDeliverable && !s.settled("size")) names.push(s.type === "website" ? "pages" : "size");
       for (const [followUp, name] of Object.entries(CHECKLIST_NAMES) as [FollowUp, string][]) {
-        if (s.triggered(followUp, p) && s.open(followUp) && !names.includes(name)) names.push(name);
+        if (mentionsTrigger(followUp, p) && s.open(followUp) && !names.includes(name)) names.push(name);
       }
       const bracket = names.length > 0 ? ` (${listed(names)} to be confirmed)` : "";
       return { id: `c${i + 1}`, text: `${p.title}${bracket}`, quote: quoteText(p) };
@@ -228,6 +291,12 @@ function questionsFor(s: Study, d: DecisionId): Ask[] {
     case "other":
       return unclear.length > 0 ? [youSaid(unclear, ASK_UNCLEAR.other![s.type])] : [];
     default: {
+      // A second, unsure deliverable or budget remark is still asked about.
+      if (s.settled(d) && unclear.length > 0 && ALWAYS_SHOWN.has(d)) {
+        const then = d === "deliverable" ? ASK_UNCLEAR.purpose : ASK_UNCLEAR[d];
+        return [youSaid(unclear, then![s.type])];
+      }
+      if (d === "hosting" && s.hostingLeft) return [ask(s.hostingLeft.question)];
       if (!s.open(d)) return [];
       const then = ASK_UNCLEAR[d]?.[s.type];
       if (unclear.length > 0 && then) return [youSaid(unclear, then)];
@@ -246,7 +315,7 @@ export function buildResult(input: {
   points: Point[];
 }): ReviewResult {
   const { original, mode, notice, receipt } = input;
-  const s = study(original, input.points);
+  const s = study(original, asFeatures(input.points));
   const missing = missingPoints(s, mode);
 
   const confirmed = [...s.confirmed, ...s.exclusions].sort(inOrder);

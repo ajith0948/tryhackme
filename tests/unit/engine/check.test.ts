@@ -199,6 +199,11 @@ describe("step 2: duplicates", () => {
     expect(points[0].title).toBe("Online ordering"); // the first one wins
   });
 
+  test("a title starts with a capital", () => {
+    const { points } = checkPoints("need online ordering", [point({ quote: "online ordering", title: "online ordering" })]);
+    expect(points[0].title).toBe("Online ordering");
+  });
+
   test("the same quote for another decision is a different point", () => {
     const { points, receipt } = checkPoints("Need online ordering", [
       point({ quote: "online ordering", title: "Online ordering", decision: "purpose" }),

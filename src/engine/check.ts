@@ -483,7 +483,7 @@ function checkedTitle(w: Working): string {
   const { decision, title } = w.ai;
   const quote = w.quote.text;
   if (w.label === "confirmed" && QUOTE_TITLED.has(decision)) return capitalise(quote);
-  if (titlePasses(title, quote, decision, w.exclusion)) return title.trim();
+  if (titlePasses(title, quote, decision, w.exclusion)) return capitalise(title.trim());
   if (decision === "content" || decision === "hosting") return `The client said "${quote}"`;
   return capitalise(quote);
 }

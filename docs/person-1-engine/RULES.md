@@ -265,6 +265,9 @@ A Confirmed exclusion that mentions *pay* or *payment* turns off ordering-paymen
 mentions *delivery* or *deliver* turns off ordering-delivery. They are then neither missing nor asked.
 
 Triggers match whole words and their endings (*order* matches *ordering*, *booking* matches *bookings*).
+A point filed under a follow-up whose quote says nothing about that detail (*pay, cash*; *deliver, pickup*;
+*update, manage*; *customer, staff*; *write*) is a `purpose` point instead: "maybe a blog" does not say who writes it.
+
 A bare "shop" or "book" is not a trigger: "website for my book shop" says nothing about selling online.
 
 **Settled, unclear or missing?** A decision is *settled* when it has a Confirmed, non-exclusion point.
@@ -282,6 +285,15 @@ decision completely.
 **Project type:** `website` or `general`. Look for *website, web site, site, web page, webpage, landing page* or
 *online store* in the quotes of the `deliverable` points that are not exclusions. If there are no such points,
 look in the whole message, leaving out anything inside a Confirmed exclusion.
+
+**When in doubt, presume less** (these come before the rules above and in sections 11 and 13):
+
+- Project type: only Confirmed deliverables decide it. Without one, a website word counts only when no "no" or
+  choice sits next to it, and a bare *site* does not count.
+- An Unclear follow-up with no trigger is an `other` point, so no ordering or booking question is invented.
+- A logo the client refuses is not asked for. With nothing Confirmed, a logo job is still recognised.
+- A domain without hosting (or the other way round) leaves the other half Missing and asked.
+- An Unclear `deliverable` or `budget` point gets its line and question even when the decision is settled.
 
 ## 10. Order and numbering
 
@@ -427,6 +439,7 @@ The decisions:
 Rules:
 - One point for each idea. "A modern website" is two points: "website" and "modern".
 - "About 5 pages", "before Diwali", "next month" and "like Apple" are unclear.
+- For content, the quote includes who sends it, such as "I'll send the photos".
 - If two statements disagree, label both unclear.
 - Do not list what is missing. That is worked out later.
 - If the message asks for no work, return no points.

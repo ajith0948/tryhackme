@@ -79,6 +79,22 @@ export const TRIGGERS: Record<FollowUp, RegExp> = {
   "blog-who": BLOG,
 };
 
+const UPKEEP = wholeWords("(?:updat|manag)(?:e|es|ed|ing)|maintain(?:s|ed|ing)?");
+
+/**
+ * A follow-up point must say something about that detail. "Maybe a blog" names the feature,
+ * but not who writes it.
+ */
+export const ANSWERS: Record<FollowUp, RegExp> = {
+  "ordering-payment": wholeWords("pay(?:s|ing|ments?)?|paid|cash|cod|upi|cards?|gpay|razorpay"),
+  "ordering-delivery": wholeWords("deliver(?:y|ies|s|ed|ing)?|pick[\\s-]?up|courier|ship(?:s|ping)?|take[\\s-]?away"),
+  "ordering-upkeep": UPKEEP,
+  "booking-payment": wholeWords("pay(?:s|ing|ments?)?|paid|cash|upi|cards?|gpay|razorpay"),
+  "booking-timetable": UPKEEP,
+  "login-who": wholeWords("(?:customer|staff|admin|user|member|student|parent|teacher|owner)s?|everyone|anyone|only"),
+  "blog-who": wholeWords("writ(?:e|es|er|ers|ing|ten)"),
+};
+
 /** A Confirmed exclusion that mentions these turns the follow-up off. */
 const PAY = wholeWords("pay(?:s|ing|ments?)?");
 export const TURNED_OFF_BY: Partial<Record<DecisionId, RegExp>> = {
@@ -95,7 +111,16 @@ export const CHECKLIST_NAMES: Partial<Record<FollowUp, string>> = {
   "login-who": "who can sign up",
 };
 
-export const WEBSITE = wholeWords("(?:website|web[\\s-]+site|site|web[\\s-]*page|landing[\\s-]+page|online\\s+store)s?");
+const WEBSITE_WORDS = "website|web[\\s-]+site|web[\\s-]*page|landing[\\s-]+page|online\\s+store";
+export const WEBSITE = wholeWords(`(?:${WEBSITE_WORDS}|site)s?`);
+/** Without a bare "site", which may be a building site. For when the client's request is not Confirmed. */
+export const WEBSITE_FOR_SURE = wholeWords(`(?:${WEBSITE_WORDS})s?`);
+
+/** Asked one at a time when the client has only one of the two. */
+export const HOSTING_ITEMS: { title: string; question: string; mentions: RegExp }[] = [
+  { title: "Domain name", question: "Do you already have a domain name?", mentions: wholeWords("domains?") },
+  { title: "Hosting", question: "Do you already have hosting?", mentions: wholeWords("host(?:ing|ed)?|servers?") },
+];
 
 /** The three things a client may have to supply. */
 export const CONTENT_ITEMS: [name: string, mentions: RegExp][] = [
