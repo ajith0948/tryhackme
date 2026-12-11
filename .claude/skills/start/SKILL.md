@@ -4,14 +4,15 @@ description: Start or carry on building BriefReady. Use when the user types star
 ---
 
 1. Read `CLAUDE.local.md` to see which person this is, then that person's `PROGRESS.md`.
-2. If `node_modules` is missing, run `npm ci`.
+2. If `node_modules` is missing, run `npm ci`. Then run `git fetch origin` (if that fails, carry on). If `origin/main` has
+   a `src/engine` folder, the halves are joined: follow step 8 and "Fixing things after the join" in `docs/JOIN.md`.
 3. Find the first unticked task. Read that task in `PLAN.md`, and the documents it names. Do not
    read the whole plan.
 4. Tell the user in one line: the task, its model, and what they will see at the end.
 5. Do the task, following its **Model** line (see CLAUDE.md).
 6. Run `npm run check`. Fix what fails.
 7. Tick the task in `PROGRESS.md`, add one line on what was done, and commit.
-8. Carry on with the next task without asking. Stop only at a line marked **STOP**, when the user
+8. Carry on with the next task without asking. Stop only at a line marked **STOP** or **Join**, when the user
    must do something, or when every task is ticked.
 
 At a **STOP**, tell the user exactly what to do, in numbered steps, and wait.
