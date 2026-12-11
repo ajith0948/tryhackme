@@ -4,7 +4,7 @@
 - [x] Task 2: Quote check and clause check (Opus)
 - [x] Task 3: Check every point the AI proposes (Opus)
 - [ ] Task 4: Find what is missing, and build the results (Sonnet)
-- [ ] Task 5: Put the review together, with the quick check (Sonnet)
+- [x] Task 5: Put the review together, with the quick check (Sonnet)
 - [ ] Task 6: The AI call (Sonnet)
 - [ ] Task 7: Connect the engine to the app (Sonnet)
 - [ ] Task 8: Measure how good it is (Sonnet)
@@ -20,3 +20,5 @@ One line for each finished task.
 - Task 3: `checkPoints` in `check.ts` and the AI reply schema in `ai-point.ts`.
 - Review of Tasks 1 to 3: 20 problems fixed, mostly things wrongly shown as Confirmed.
 - Task 4: `buildResult` in `outputs.ts`, tables in `decisions.ts`. Both expected results match exactly.
+- Task 5: `review` in `review.ts`, with the quick check in `quick-review.ts`.
+- Task 6: AI code and `npm run review` written; not yet tried with a real key.
