@@ -21,4 +21,7 @@ One line for each finished task.
 - Review of Tasks 1 to 3: 20 problems fixed, mostly things wrongly shown as Confirmed.
 - Task 4: `buildResult` in `outputs.ts`, tables in `decisions.ts`. Both expected results match exactly.
 - Task 5: `review` in `review.ts`, with the quick check in `quick-review.ts`.
-- Task 6: AI code and `npm run review` written; not yet tried with a real key.
+- Task 6: AI code and `npm run review` written, and tried with a real key.
+- Task 7: the app uses the engine (`server.ts`, `rate-limit.ts`, both plug lines).
+- Task 8, half done: `testset/cases.json` and `npm run score` written. **STOP:** a teammate checks the
+  labels (`npm run score -- --list`), then run the score and write `docs/TESTING.md`.
