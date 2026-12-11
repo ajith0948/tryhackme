@@ -4,7 +4,7 @@
 - [x] Task 2: Send it for review (Sonnet)
 - [x] Task 3: Show the review (Sonnet)
 - [x] Task 4: Edit the brief and checklist (Sonnet)
-- [ ] Task 5: Questions (Sonnet)
+- [x] Task 5: Questions (Sonnet)
 - [ ] Task 6: Copy (Sonnet)
 - [ ] Task 7: Test the whole journey, and make it work on phones (Sonnet)
 - [ ] **Join**, Saturday 2 PM at the latest
@@ -24,3 +24,5 @@ One line for each finished task.
 - After Task 3: an independent review found 7 real problems (focus lost, long words widening the page on phones, tab
   height, faint focus rings). All fixed in their own commit.
 - Task 4: `draft.ts` (18 tests), the Brief & checklist tab with click-to-edit lines, "added by you", add and remove.
+- Task 5: Questions tab (edit, move, remove, "More questions"), focus kept after moving, and "Start again? Your edits
+  will be lost." only when something was edited (the quick-mode Try again asks the same).

@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { BriefTab } from "@/components/brief-tab";
+import { DiscardConfirm } from "@/components/discard-confirm";
 import { MessagePanel } from "@/components/message-panel";
+import { QuestionsTab } from "@/components/questions-tab";
 import { ReceiptLine } from "@/components/receipt-line";
 import { ReviewTab } from "@/components/review-tab";
 import { SummaryLine } from "@/components/summary-line";
@@ -18,7 +20,7 @@ interface ResultViewProps {
   onRetry(): void;
 }
 
-type TabId = "review" | "brief";
+type TabId = "review" | "brief" | "questions";
 type Flash = { kind: "point" | "highlight"; id: string };
 type Jump = { elementId: string; block: ScrollLogicalPosition };
 
@@ -32,6 +34,18 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   // The brief, checklist and questions the user edits. The review itself (result) never changes.
   const [draft, dispatch] = useReducer(draftReducer, result, createDraft);
+  // Start again and Try again throw the edits away, so they ask first, but only if there are edits.
+  const [confirming, setConfirming] = useState<"start" | "retry" | null>(null);
+
+  function ask(which: "start" | "retry") {
+    if (!draft.edited) (which === "start" ? onStartAgain : onRetry)();
+    else setConfirming(which);
+  }
+
+  function keepEditing(returnFocusTo: string) {
+    setConfirming(null);
+    requestAnimationFrame(() => document.getElementById(returnFocusTo)?.focus());
+  }
 
   const segments = useMemo(() => buildSegments(result.original, result.points), [result.original, result.points]);
   const highlightedIds = useMemo(
@@ -87,11 +101,14 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-unclear-bg px-4 py-3 text-sm">
           <p>{result.notice}</p>
           {result.mode === "quick" && (
-            <Button type="button" variant="outline" onClick={onRetry} className="h-11 px-4">
+            <Button id="retry-button" type="button" variant="outline" onClick={() => ask("retry")} className="h-11 px-4">
               Try again
             </Button>
           )}
         </div>
+      )}
+      {confirming === "retry" && (
+        <DiscardConfirm action="Try again" onConfirm={onRetry} onCancel={() => keepEditing("retry-button")} />
       )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8">
@@ -111,7 +128,12 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
           flashPointId={flash?.kind === "highlight" ? flash.id : null}
           onToggleExpanded={() => setExpanded(!expanded)}
           onHighlightClick={showPoint}
-          onStartAgain={onStartAgain}
+          onStartAgain={() => ask("start")}
+          confirm={
+            confirming === "start" ? (
+              <DiscardConfirm action="Start again" onConfirm={onStartAgain} onCancel={() => keepEditing("start-again-button")} />
+            ) : null
+          }
           className="lg:sticky lg:top-4 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100vh-2rem)] lg:self-start"
         />
 
@@ -122,6 +144,9 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
             </TabsTrigger>
             <TabsTrigger value="brief" className="h-11 text-sm">
               Brief &amp; checklist
+            </TabsTrigger>
+            <TabsTrigger value="questions" className="h-11 text-sm">
+              Questions
             </TabsTrigger>
           </TabsList>
           <TabsContent value="review" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
@@ -134,6 +159,9 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
           </TabsContent>
           <TabsContent value="brief" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
             <BriefTab draft={draft} dispatch={dispatch} />
+          </TabsContent>
+          <TabsContent value="questions" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
+            <QuestionsTab draft={draft} dispatch={dispatch} />
           </TabsContent>
         </Tabs>
       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { Point } from "@/contract";
 import type { Segment } from "@/lib/highlight";
@@ -17,6 +17,8 @@ interface MessagePanelProps {
   onToggleExpanded(): void;
   onHighlightClick(point: Point): void;
   onStartAgain(): void;
+  /** Shown in place of the Start again button while asking "Your edits will be lost". */
+  confirm?: ReactNode;
   className?: string;
 }
 
@@ -28,6 +30,7 @@ export function MessagePanel({
   onToggleExpanded,
   onHighlightClick,
   onStartAgain,
+  confirm = null,
   className,
 }: MessagePanelProps) {
   // Three lines hold about 80 characters on the smallest phone. Showing the button too often is harmless;
@@ -83,9 +86,19 @@ export function MessagePanel({
           {expanded ? "Show less" : "Show all"}
         </Button>
       )}
-      <Button type="button" variant="outline" onClick={onStartAgain} className="mt-3 h-11 self-start px-4">
-        Start again
-      </Button>
+      {confirm ? (
+        <div className="mt-3">{confirm}</div>
+      ) : (
+        <Button
+          id="start-again-button"
+          type="button"
+          variant="outline"
+          onClick={onStartAgain}
+          className="mt-3 h-11 self-start px-4"
+        >
+          Start again
+        </Button>
+      )}
     </section>
   );
 }
