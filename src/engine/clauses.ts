@@ -41,25 +41,48 @@ const AND_SPLITS_BEFORE = new Set([
 
 const HEDGES: string[][] = [
   "maybe", "perhaps", "possibly", "might", "probably", "ideally", "hopefully", "eventually", "optional",
-  "not sure", "thinking of", "thinking about", "considering", "nice to have", "would be nice", "if",
+  "not sure", "thinking of", "thinking about", "thinking to", "considering", "nice to have", "good to have",
+  "would be nice", "would be good", "if", "in case", "incase", "mostly", "tentative", "tentatively", "i think",
+  "i guess", "later on", "add later", "added later", "phase 2", "phase two", "phase ii", "next phase",
+  "in future", "in the future",
   "shayad", "agar", "may need", "may want", "may add", "may be", "may also", "could add", "could also",
 ].map((h) => h.split(" "));
 const IF_IS_NOT_A_HEDGE_AFTER = new Set(["know", "see", "check", "ask", "me", "wondering"]);
-/** A clause made only of these, around a hedge, is a hedge about its neighbour ("but maybe later"). */
+/**
+ * A clause made only of these and hedge phrases is a hedge about its neighbour ("but maybe later",
+ * "Nice to have: blog"). Bare "later" is not a hedge on its own.
+ */
 const BARE_HEDGE_WORDS = new Set([
   "if", "possible", "maybe", "perhaps", "possibly", "later", "not", "sure", "yet", "but", "only",
-  "optional", "though", "may", "be", "you", "can", "we",
+  "optional", "though", "may", "be", "you", "can", "we", "in", "for", "now", "also", "too",
 ]);
 
 const NEGATIONS = new Set([
   "no", "not", "never", "without", "cannot",
   "dont", "doesnt", "didnt", "wont", "cant", "isnt", "arent", "wouldnt", "shouldnt",
 ]);
-const INDIC_NEGATIONS = new Set(["nahi", "nahin", "vendam", "venam", "illa", "illai"]);
-const NEED_WORDS = new Set(["need", "needed", "want", "wanted", "require", "required", "necessary"]);
+const INDIC_NEGATIONS = new Set([
+  "nahi", "nahin", "nhi", "vendam", "venam", "vendaam", "venaam", "venda", "illa", "illai", "ila",
+]);
+/**
+ * Judgement call: "nai" can also mean "new" ("nai website chahiye") and "mat" can be a mat, so they
+ * count only before a Hindi verb ("mat rakhna", "nai chahiye"); "nai" also as the clause's last word.
+ */
+const HINDI_VERB = /^(?:chahiye|chahie|chaiye|hai|hain|he|ho|do|karo|kro|rakho|dalo|daalo|banao|lagao|bhejo|\p{L}{2,}(?:na|iye))$/u;
+const NEED_WORDS = new Set([
+  "need", "needed", "needs", "want", "wanted", "wants", "require", "required", "requires", "reqd", "req",
+  "necessary", "mandatory", "compulsory", "important", "essential",
+]);
+/** A clause of 4 words or fewer made only of a negation and these says no to the clause before it. */
+const BARE_NEGATION_WORDS = new Set([
+  ...NEED_WORDS, "now", "chahiye", "chaiye", "hai", "please", "pls", "at", "all", "really", "thanks", "thank",
+  "you", "for", "us", "yet", "thevai", "zarurat", "zaroorat", "ki", "is", "it", "this", "time",
+]);
 
-const OPTIONS = new Set(["or", "either"]);
+const OPTIONS = new Set(["or", "either", "illana"]);
 const OR_IS_NOT_AN_OPTION_BEFORE = new Set(["less", "more", "under", "over", "below", "above"]);
+/** Judgement call: "ya" is a choice only between two words, and not when it means yes ("okay ya"). */
+const YA_MEANS_YES_AFTER = new Set(["ok", "okay", "yes", "haan", "han", "hi", "hello", "hey", "oh", "ah", "sure", "thik", "theek", "accha", "acha"]);
 
 /** A trailing hedge may follow any of these, but never a word such as "and". */
 const TRAILING_BREAKS: Break[] = ["comma", "semicolon", "colon", "bracket", "dash"];
@@ -69,8 +92,14 @@ const OPTION_REACH = 4;
 const CARRY_STOPS_AT_START = new Set(["but", "though", "although", "except", "however", "just", "only"]);
 const CARRY_STOPS_ANYWHERE = new Set([
   "need", "want", "have", "is", "are", "will", "should", "must", "can", "send", "make", "build", "give",
-  "please", "chahiye", "venum", "nahi", "nahin", "vendam", "venam",
+  "please", "chahiye", "venum", ...INDIC_NEGATIONS, "nai",
 ]);
+
+/** A list line under a heading: a bullet or number in front, or 5 words or fewer. */
+const LIST_LINE = /^(?:[-*•·–—>]|\d{1,2}[.)]|\p{L}[.)])\s/u;
+const LIST_LINE_MAX_WORDS = 5;
+const HEADING = /(?::\s*[-–—]?|\s[-–—])$/u;
+const LINE_BREAK = /(\r\n|[\r\n\u2028\u2029])/u;
 
 /** Splits every sentence of the message into clauses. Clauses never cross a sentence's end. */
 function split(text: string): { words: Word[]; clauses: Clause[] } {
@@ -144,13 +173,29 @@ export function clauseSignal(text: string, quote: Quote): ClauseSignal | null {
     if (word === "no" || word === "not") {
       const a = inClause(i + 1, c);
       const b = inClause(i + 2, c);
-      if (a === "over" || ((a === "more" || a === "less") && b === "than")) return false;
+      if (a === "over" || ((a === "more" || a === "less") && (b === "than" || b === "then"))) return false;
     }
     return true;
   };
 
-  const isOption = (i: number): boolean =>
-    OPTIONS.has(w(i)) && !(w(i) === "or" && OR_IS_NOT_AN_OPTION_BEFORE.has(inClause(i + 1, words[i].clause) ?? ""));
+  const isIndicNegation = (i: number): boolean => {
+    const word = w(i);
+    if (INDIC_NEGATIONS.has(word)) return true;
+    if (word !== "nai" && word !== "mat") return false;
+    const next = inClause(i + 1, words[i].clause);
+    return next === undefined ? word === "nai" : HINDI_VERB.test(next);
+  };
+
+  const isOption = (i: number): boolean => {
+    const c = words[i].clause;
+    const word = w(i);
+    if (word === "ya") {
+      const before = inClause(i - 1, c);
+      const after = inClause(i + 1, c);
+      return before !== undefined && after !== undefined && !YA_MEANS_YES_AFTER.has(before) && !YA_MEANS_YES_AFTER.has(after);
+    }
+    return OPTIONS.has(word) && !(word === "or" && OR_IS_NOT_AN_OPTION_BEFORE.has(inClause(i + 1, c) ?? ""));
+  };
 
   const range = (c: number) => Array.from({ length: clauses[c].last - clauses[c].first + 1 }, (_, k) => clauses[c].first + k);
 
@@ -168,8 +213,8 @@ export function clauseSignal(text: string, quote: Quote): ClauseSignal | null {
       !ids.some((i) => CARRY_STOPS_ANYWHERE.has(w(i)));
     carried[c] = carries ? state[c - 1] : { hedge: false, negation: false };
     state[c] = {
-      hedge: hedgesIn(c).length > 0 || carried[c].hedge,
-      negation: ids.some((i) => isNegation(i) || INDIC_NEGATIONS.has(w(i))) || carried[c].negation,
+      hedge: hedgesIn(c).length > 0 || carried[c].hedge || leadingHedge(c),
+      negation: ids.some((i) => isNegation(i) || isIndicNegation(i)) || carried[c].negation,
     };
   });
 
@@ -192,10 +237,23 @@ export function clauseSignal(text: string, quote: Quote): ClauseSignal | null {
     ) ||
     trailingHedge(c2) ||
     leadingHedge(c1) ||
-    quoteClauses.some((c) => carried[c].hedge);
+    quoteClauses.some((c) => carried[c].hedge) ||
+    underHedgeHeading(quote.start);
 
+  /** Only hedge phrases and bare hedge words: "maybe later", "nice to have", "optional". */
   function isBareHedge(c: number): boolean {
-    return hedgesIn(c).length > 0 && range(c).every((i) => BARE_HEDGE_WORDS.has(w(i)));
+    const found = hedgesIn(c);
+    return found.length > 0 && range(c).every((i) => BARE_HEDGE_WORDS.has(w(i)) || found.some(([a, b]) => a <= i && i <= b));
+  }
+
+  /** Only a negation and need words: "not needed", "no", "vendaam", "nhi hai". */
+  function isBareNegation(c: number): boolean {
+    const ids = range(c);
+    return (
+      ids.length <= TRAILING_MAX_WORDS &&
+      ids.some((i) => isNegation(i) || isIndicNegation(i)) &&
+      ids.every((i) => isNegation(i) || isIndicNegation(i) || BARE_NEGATION_WORDS.has(w(i)))
+    );
   }
 
   /** "online ordering, if possible" or "a shop but maybe later". */
@@ -207,15 +265,38 @@ export function clauseSignal(text: string, quote: Quote): ClauseSignal | null {
     return afterMark || isBareHedge(c + 1);
   }
 
-  /** "If possible, we need online ordering". */
+  /** "If possible, we need online ordering", or a bare hedge before : or a dash ("Maybe later: blog"). */
   function leadingHedge(c: number): boolean {
     const before = clauses[c - 1];
-    return (
-      before !== undefined &&
-      before.sentence === clauses[c].sentence &&
-      w(before.first) === "if" &&
-      isBareHedge(c - 1)
-    );
+    if (before === undefined || before.sentence !== clauses[c].sentence || !isBareHedge(c - 1)) return false;
+    return w(before.first) === "if" || clauses[c].breaks.has("colon") || clauses[c].breaks.has("dash");
+  }
+
+  /**
+   * A line such as "Nice to have:" covers the list lines below it, until a blank line, another
+   * heading ("Must have:") or a line that is not a list line.
+   */
+  function underHedgeHeading(at: number): boolean {
+    let active = false;
+    let pos = 0;
+    for (const [k, part] of text.split(LINE_BREAK).entries()) {
+      const start = pos;
+      pos += part.length;
+      if (k % 2 === 1) continue; // a line break
+      const line = part.trim();
+      if (!/[\p{L}\p{N}]/u.test(line)) {
+        active = false;
+      } else if (HEADING.test(line)) {
+        const inLine = words.flatMap((word, i) => (word.start >= start && word.end <= pos ? [i] : []));
+        const c = inLine.length > 0 ? words[inLine[0]].clause : -1;
+        active = c >= 0 && inLine.every((i) => words[i].clause === c) && isBareHedge(c);
+      } else if (active && (LIST_LINE.test(line) || line.split(/\s+/).length <= LIST_LINE_MAX_WORDS)) {
+        if (at >= start && at < pos) return true;
+      } else {
+        active = false;
+      }
+    }
+    return false;
   }
 
   // Negation: inside, before it in its first clause, or after it in its last clause as "not" (or
@@ -226,15 +307,19 @@ export function clauseSignal(text: string, quote: Quote): ClauseSignal | null {
     w(i) !== "without" &&
     isNegation(i) &&
     range(c2).some((j) => j > i && NEED_WORDS.has(w(j)));
+  const next = clauses[c2 + 1];
   const negation =
     quoteClauses.some((c) =>
       range(c).some(
         (i) =>
           (isNegation(i) && ((i >= qa && i <= qb) || (c === c1 && i < qa))) ||
           negationAfter(i) ||
-          INDIC_NEGATIONS.has(w(i)),
+          isIndicNegation(i),
       ),
-    ) || quoteClauses.some((c) => carried[c].negation);
+    ) ||
+    quoteClauses.some((c) => carried[c].negation) ||
+    // A bare no straight after counts against it: "Login: not needed", "Blog (no)".
+    (next !== undefined && next.sentence === clauses[c2].sentence && isBareNegation(c2 + 1));
 
   // Option: inside, or within 4 words before or after it in the same clause.
   const option = quoteClauses.some((c) =>

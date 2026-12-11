@@ -64,20 +64,31 @@ function matchesIn(sentence: Sentence, claim: string): Quote[] {
   return found;
 }
 
+/** A letter or a digit. A mark alone (such as the emoji variation selector) is not enough. */
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+/** Half of a character that needs two code units, such as an emoji cut in two. */
+const LONE_SURROGATE = /\p{Surrogate}/u;
+
 /**
- * Finds `claimed` in sentence `n`, or failing that, once and only once in the whole message.
- * The quote returned is always cut from `text`, never taken from the AI. Returns null to reject.
+ * Every place `claimed` appears in sentence `n`, or failing that, its one and only place in the whole
+ * message. Each quote is cut from `text`, never taken from the AI. Empty to reject.
  */
-export function findQuote(text: string, sentences: Sentence[], n: number, claimed: string): Quote | null {
+export function findQuotes(text: string, sentences: Sentence[], n: number, claimed: string): Quote[] {
+  if (LONE_SURROGATE.test(claimed)) return [];
   const claim = fold(claimed).text.trim();
-  if (!WORD_CHAR.test(claim)) return null;
+  if (!WORD_CHAR.test(claim) || !LETTER_OR_DIGIT.test(claim)) return [];
 
   const cut = (q: Quote): Quote => ({ text: text.slice(q.start, q.end), start: q.start, end: q.end });
 
   const named = sentences.find((s) => s.n === n);
   const inNamed = named ? matchesIn(named, claim) : [];
-  if (inNamed.length > 0) return cut(inNamed[0]);
+  if (inNamed.length > 0) return inNamed.map(cut);
 
   const everywhere = sentences.flatMap((s) => matchesIn(s, claim));
-  return everywhere.length === 1 ? cut(everywhere[0]) : null;
+  return everywhere.length === 1 ? [cut(everywhere[0])] : [];
+}
+
+/** The first place `claimed` appears in sentence `n`, or its only place in the message. Null to reject. */
+export function findQuote(text: string, sentences: Sentence[], n: number, claimed: string): Quote | null {
+  return findQuotes(text, sentences, n, claimed)[0] ?? null;
 }

@@ -9,9 +9,23 @@ one that could state something the client did not write.
 Emails and phone numbers are replaced before the AI call, **keeping the same length**, so every
 position still matches the original. Letters and digits become `x`; `@ . + - ( )` and spaces stay.
 
-A phone number is `+` and 10 to 14 digits, or 10 digits starting with 6, 7, 8 or 9 (with 0 or 91 allowed in
-front). A single space or dash may sit between any two digits. Two numbers joined by a dash are a price range,
-not a phone number, when both end in 00, or when *₹, rs, inr* or *rupees* comes straight before or after.
+A phone number is `+91` and exactly 10 digits, `+` and 10 to 14 digits, or 10 digits starting with 6, 7, 8 or 9
+(with 0 or 91 allowed in front). Up to two of these may sit between any two digits: a space (any kind, but not a
+line break), a dash (any kind), a dot or a bracket. Two numbers are a price range, not a phone number, when both
+end in 00 ("75000 90000"), or when *₹, rs, inr* or *rupees* comes straight before or after.
+
+An email's name part may hold accents and other marks, and `'` or `’` (o'brien@x.com). Marks are hidden too.
+
+**Sentences** end at `. ! ?` followed by a space, and at a line break. But not:
+
+- after *e.g., i.e., approx., appx., aprox., Mr., Mrs., Ms., Dr., vs.*
+- after *Rs., inr.* or a month (*Jan.* to *Dec.*, *Sept.*) when a digit, a lower-case letter or ₹ follows
+  ("Rs. 5000", "Jan. 20"). "5000 Rs. Need it soon" is still two sentences.
+- after *etc.* when a lower-case letter follows ("login, search etc. and payments").
+- at a line break, when the line ends in a dangling word (*not, no, never, n't words, maybe, perhaps, possibly,
+  probably, also, want, a, an, the, and, or, to, will, would, do, if, may, might, could, should, can, we, i, our,
+  my, your, of, for, with, but, is, are, be*) and the next line is not blank. Judgement call: not when that word
+  is the only one on its line or comes straight after `: , ; ( -` ("Login - no").
 
 A sentence is dropped when it has no letters and no digits (such as "🙏"), so the AI never sees it.
 
@@ -48,6 +62,7 @@ soon* or *dry clean*.
 | Quick check, Unclear | Mentioned, but the quick check cannot confirm it. |
 | Quick check, Missing | No matching words found. It may be stated in other words. |
 | Rejected by the quote check | These words are not in the message. |
+| Rejected: the quote is only hidden contact details | These words are contact details, which are hidden. |
 
 A hedge, negation or option reason comes before a decision reason, and that includes points the AI itself
 marked Unclear. A vague word uses its decision's reason, even in the quick check, and so does `VagueHit.why`.
@@ -58,6 +73,13 @@ Find the AI's quote in the sentence it named. Ignore capitals, curly versus stra
 and repeated spaces. Match whole words only ("art" is not in "start"). If it is not in that sentence
 but appears exactly once in the whole message, use that. Otherwise **reject** it.
 The stored quote is always cut from the original message, never taken from the AI.
+
+Also reject a quote with no letter or digit (a lone emoji mark), or with half of a two-part character.
+
+A quote that reaches into hidden contact details (the AI copied the x's) keeps the longest piece of the client's
+own words in it, whole words only, with *a, an, the, and, to, at, on, or, via, me, us, my, call, mail, email,
+phone, whatsapp, number, no* trimmed off both ends: "contact form to xxxx@xxxxxx.xxx" gives "contact form". If
+nothing is left, reject it with the hidden-contacts reason.
 
 ## 5. Clause check
 
@@ -74,13 +96,16 @@ If a quote covers several clauses, "before" looks in its first clause and "after
 
 | Signal | Words |
 |---|---|
-| hedge | maybe, perhaps, possibly, might, probably, ideally, hopefully, eventually, optional, not sure, thinking of, thinking about, considering, nice to have, would be nice, if, shayad, agar, may need, may want, may add, may be, may also, could add, could also |
+| hedge | maybe, perhaps, possibly, might, probably, ideally, hopefully, eventually, optional, not sure, thinking of, thinking about, thinking to, considering, nice to have, good to have, would be nice, would be good, if, in case, incase, mostly, tentative, tentatively, i think, i guess, later on, add later, added later, phase 2, phase two, phase ii, next phase, in future, in the future, shayad, agar, may need, may want, may add, may be, may also, could add, could also |
 | negation | no, not, never, without, cannot, every word ending in n't, and dont, doesnt, didnt, wont, cant, isnt, arent, wouldnt, shouldnt |
-| negation in Hindi or Tamil | nahi, nahin, vendam, venam, illa, illai |
-| option | or, either |
+| negation in Hindi or Tamil | nahi, nahin, nhi, vendam, venam, vendaam, venaam, venda, illa, illai, ila; *nai* and *mat* only before a Hindi verb (*chahiye, hai, ho, do, karo, rakho*, or a word ending in *na* or *iye*: "mat rakhna"), and *nai* also as the clause's last word |
+| option | or, either, illana; *ya* only with a word on both sides, and not next to *ok, okay, yes, haan, han, hi, hello, hey, oh, ah, sure, thik, theek, accha, acha* |
+
+Bare *later* is not a hedge ("Blog later" stays Confirmed). Judgement call: *nai* can mean "new" and a mat can be
+a mat, so "Nai website chahiye" and "yoga mat shop" are not a no. *ya* often means "yes" ("Ya we need a website").
 
 Not a hedge: *if* straight after *know, see, check, ask, me* or *wondering*.
-Not a negation: *no* or *not* straight before *more than, less than* or *over*.
+Not a negation: *no* or *not* straight before *more than, less than, more then, less then* or *over*.
 Not an option: *or* straight before *less, more, under, over, below* or *above*.
 
 **When a signal counts against a quote:**
@@ -88,18 +113,28 @@ Not an option: *or* straight before *less, more, under, over, below* or *above*.
 - hedge: inside the quote; or before it in the same clause; or straight after it; or as the clause's last word;
   or, for *if* and *maybe later*, anywhere after it in the same clause ("ordering for the shop if possible").
 - negation: inside the quote; or before it in the same clause; or anywhere after it in the same clause as *not*
-  or an n't word followed by *need, needed, want, wanted, require, required* or *necessary*.
+  or an n't word followed by *need, needed, needs, want, wanted, wants, require, required, requires, reqd, req,
+  necessary, mandatory, compulsory, important* or *essential*.
+- **Bare negation:** a clause of 4 words or fewer made only of negations and the need words above, *now, chahiye,
+  hai, please, pls, at, all, really, thanks, thank, you, for, us, yet, thevai, zarurat, zaroorat, ki, is, it,
+  this, time* counts against the clause just before it, after any break ("Login: not needed", "Login - no",
+  "Blog (not needed)"). "Need a website, no login" is not bare, so the website stays Confirmed.
 - Hindi or Tamil negation: anywhere in the same clause, because it usually comes last.
 - option: inside the quote, or one of the 4 words before or after it in the same clause.
 - **Trailing hedge:** a clause of 4 words or fewer that contains a hedge and follows a comma, semicolon or dash
   (not *and*) also counts against the clause just before it ("online ordering, if possible").
-- **Bare hedge:** a clause of 4 words or fewer made only of hedge words and *possible, later, sure, yet, but, only,
-  though, may, be, you, can, we, not* counts against the clause before it, even after *but* ("a shop but maybe
-  later"). One that starts with *if* also counts against the clause after it ("if possible, we need ordering").
+- **Bare hedge:** a clause of 4 words or fewer made only of hedges and *possible, later, sure, yet, but, only,
+  though, may, be, you, can, we, not, in, for, now, also, too* counts against the clause before it, even after
+  *but* ("a shop but maybe later"). One that starts with *if* also counts against the clause after it ("if
+  possible, we need ordering"), and so does any bare hedge (of any length) followed by `:` or a dash ("Maybe later:
+  blog", "Nice to have: blog, testimonials", "Optional - online payment"). A list after it carries the hedge on.
+- **Headings:** a line that ends in `:` or a dash and is only a bare hedge ("Nice to have:", "Optional:") covers
+  the list lines below it, until a blank line, another heading or a line that is not a list line. A list line
+  starts with a bullet or a number (`- * • 1. 1) a)`), or has 5 words or fewer. "Must have:" covers nothing.
 - **Lists carry on:** after a comma, a clause inherits the last clause's hedge or negation, even one that was
   itself inherited, unless it starts with *but, though, although, except, however, just* or *only*, or contains
   one of *need, want, have, is, are, will, should, must, can, send, make, build, give, please, chahiye, venum,
-  nahi, nahin, vendam, venam*. So in "We don't want login, payments or chat", payments is also negated.
+  nai* or a Hindi or Tamil negation. So in "We don't want login, payments or chat", payments is also negated.
 
 If several count, hedge beats negation, and negation beats option.
 
@@ -114,27 +149,52 @@ A Confirmed point about one of these also needs:
 | budget | A digit | 15,000 rupees, 20k | flexible |
 
 A date like 10/12 fails because it could be day first or month first. 20/12 and 12/12 read only one way, so
-they pass.
+they pass. A number of days or a time is not a date: a number pair followed (inside or after the quote) by *days,
+din, weeks, months, years, hrs, hours, mins, am, pm, today, tomorrow, tonight, o'clock* or *baje* fails ("within
+10-15 days"), and so does a pair with a dot and no year ("10.30"). "Jan 2nd" followed by *week, half* or
+*fortnight* fails too.
 
-They fail when *about, around, approximately, approx, roughly, nearly* or *~* comes straight before the number,
-even with a currency sign between them, and even if the AI left that word out of its quote.
+They fail when *about, around, approximately, approx, aprox, appx, abt, roughly, nearly, lagbhag, lagbag, kareeb,
+karib, takriban* or *kittathatta* (or *~*) comes straight before the number, even with a currency sign between
+them, and even if the AI left that word out of its quote. The same goes for *approx, approximately, aprox, appx,
+roughly, around, or so, odd, -ish, ke aas paas, ke aspaas, ke kareeb, ke karib, kitta* or *kittathatta* straight
+after it.
 
-**Limits are kept.** When *under, below, up to, upto, within, max, maximum, less than, more than, not more than,
-over, at least, minimum* or *from* comes straight before the number, or *max, maximum, at most, minimum, at least, or
-less, or more, or below, or above* or *+* comes straight after the quote, stretch the quote to include it. "5000" must
-never be stated when the client wrote "under 5000" or "5000 max".
+**One end of a range or a choice** is Unclear, with the option reason: when the quote starts with a number and
+a number with *to, till, until, se, ya, or, illana, - – — /* (or a bare space between two plain numbers: "3 4
+pages") comes straight before it, or *between* or *between 15000 and* does; or when *to, till, ..., /* and another
+number come straight after it ("[15k] to 20k"). Then the quote must end in a number, or the other number must be
+followed by the quote's last word ("[20 Jan] to 25 Jan"). A size quote holding a whole range ("5-6 pages", "5/6
+pages", "5 se 6 pages", "between 5 and 6 pages") fails the evidence check. A budget quote holding a whole range
+("15k to 20k") is an answer and stays Confirmed.
+
+**Not the deadline.** A deadline is Unclear when *after, post, starting* or *starting from* comes straight before
+it, *onwards, ke baad, apram, appuram, or later, or after* or *and after* straight after it, or a number of days
+or weeks and *before* straight before it ("2 days before 20 Jan").
+
+**The list goes on.** A Confirmed look, deadline, size or budget point is Unclear when *etc, and so on, few,
+several, ..., …, and more* or *and others* comes straight after its quote ("home, about, contact etc.").
+
+**Limits are kept.** When *under, below, above, up to, upto, within, max, maximum, min, minimum, less than, less
+then, more than, more then, not more than, no less than* (and the *then* spellings)*, over, at least, atleast, at
+most, from, till, until* or *before* comes straight before the number, or *max, maximum, at max, at most, minimum,
+min, at least, or less, or more, or below, or above, and above, and below, and more, and less, onwards, se kam, se
+zyada, se pehle, ke andar, tak, kulla, ku mela, munnadi*, an amount per something (*per page, a month, every week,
+monthly, each, /month*) or *+* comes straight after the quote, stretch the quote to include it (up to three after
+it). "5000" must never be stated when the client wrote "under 5000", "5000 max" or "Rs 2000 per page".
 
 ## 7. Title check
 
 **A Confirmed deadline, size or budget point always uses its quote as the title**, with a capital first letter.
 
-For other points, each word in the AI's title must be a neutral word or match a word in the quote (ignore
-capitals and a final *s*; words sharing their first 4 letters match, so *order* matches *ordering*). If any
-word fails, the title becomes the quote with a capital first letter.
+For other points, each word in the AI's title must be a neutral word or match a word in the quote. Two words
+match when they are the same after ignoring capitals and taking a known ending off: *s, es, ing, ed, er, ment*
+(*ies* for *y*), keeping at least 3 letters. After *ing, ed* and *er* the root may also have lost an *e* or
+doubled a letter. So *orders* matches *ordering* and *management* matches *manage*, but *multilingual* does not
+match *multi*, nor *photography* *photos*. If any word fails, the title becomes the quote with a capital first letter.
 
 Neutral words: *a, an, the, of, for, and, or, to, in, on, with, by, at, from, is, are, page, pages, number,
-deadline, date, launch, budget, look, feel, style, business, name, audience, location, language, not, wanted,
-feature.*
+deadline, date, launch, budget, look, feel, style, business, name, audience, location, not, wanted, feature.*
 
 **Who does what must not be swapped.** For content and hosting points, *client, will, supplies, provides, sends*
 and *gives* are neutral only when the quote contains *I, I'll, we, we'll, my* or *our*. When a
@@ -150,12 +210,20 @@ content or hosting title fails for any reason, it becomes `The client said "<quo
 4. Confirmed only: clause check. An exclusion needs a negation; with one it stays a Confirmed exclusion.
    Any other signal, or an exclusion without a negation, makes it Unclear.
 5. An exclusion also becomes Unclear when it is about deadline, size, content, done, budget or hosting, or when
-   its clause contains *have, yet, now, currently, later, abhi, filhal, ippo* or *ippa*. "We don't have a logo yet" does not
-   mean they do not want one, and "Payment abhi nahi" only means not now.
-6. Confirmed only, and not an exclusion: evidence check. Fails: Unclear.
+   its clause contains *have, yet, now, currently, later, abhi, abi, filhal, filhaal, initially, first, phase,
+   stage, v1*, a Tamil word starting *ippo* or *ippa* (*ippodhaiku*), or *for starters, this time, for the time
+   being, to start with, to begin with, for the moment*. "We don't have a logo yet" does not mean they do not
+   want one, and "Payment abhi nahi" only means not now.
+6. Confirmed only, and not an exclusion: evidence check, then one end of a range (option reason), then not the
+   deadline, then the list goes on (all in section 6). Any fails: Unclear. Then limits are kept.
 7. Title check.
 
 An Unclear point keeps the AI's full quote, and is never an exclusion.
+
+Judgement call: when the quote appears more than once in its sentence, we cannot tell which one the AI meant. A
+point that comes out Confirmed stays Confirmed only if every other place also comes out Confirmed, with the same
+quote. Otherwise it is Unclear, with that place's reason (or the option reason). "Event is on 20 Jan, need site 2
+days before 20 Jan" makes "20 Jan" Unclear.
 
 After all points: if two Confirmed deadline points have different quotes, both become Unclear, with the option
 reason. The same goes for two budget points.

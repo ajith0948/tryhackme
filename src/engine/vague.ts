@@ -38,8 +38,9 @@ const DECISION_OF = new Map(
   ),
 );
 
+/** Lower case, with any run of spaces or dashes as one space. The long s ("ſ") matches "s" when ignoring capitals. */
 function key(word: string): string {
-  return word.toLowerCase().replace(/[\s-]+/g, " ");
+  return word.toLowerCase().replace(/ſ/g, "s").replace(/[\s-]+/g, " ");
 }
 
 /** Whole words, any capitals. A space in a phrase also matches a dash. */
@@ -58,7 +59,8 @@ export function findVague(text: string): VagueMatch[] {
     const start = m.index;
     const end = start + m[0].length;
     if (skipped.some(([from, to]) => start >= from && end <= to)) return [];
-    const decision = DECISION_OF.get(key(m[0]))!;
+    const decision = DECISION_OF.get(key(m[0]));
+    if (decision === undefined) return []; // any other odd case-folding match
     return [{ word: m[0], start, end, why: VAGUE_WHY[decision], decision }];
   });
 }

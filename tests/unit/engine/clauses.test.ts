@@ -249,3 +249,38 @@ describe("judgement calls: when in doubt, ask the client", () => {
     ["Login no need", "Login", "negation"],
   ]);
 });
+
+describe("review 0.0: a bare no after a clause", () => {
+  check([
+    ["Login: not needed", "Login", "negation"],
+    ["Login - no", "Login", "negation"],
+    ["Blog (not needed)", "Blog", "negation"],
+    ["Login - not now", "Login", "negation"],
+    ["Login not reqd", "Login", "negation"],
+    ["Login not mandatory", "Login", "negation"],
+    ["Login ki zarurat nhi hai", "Login", "negation"],
+    ["Login nai chahiye", "Login", "negation"],
+    ["Login mat rakhna", "Login", "negation"],
+    ["Login vendaam", "Login", "negation"],
+    ["Login venda", "Login", "negation"],
+    ["Login thevai ila", "Login", "negation"],
+    ["Need a website, no login", "website", null],
+    ["Nai website chahiye", "website", null],
+    ["A yoga mat shop website", "website", null],
+  ]);
+});
+
+describe("review 0.5: headings and other hedges", () => {
+  check([
+    ["Maybe later: blog", "blog", "hedge"],
+    ["Optional - online payment", "online payment", "hedge"],
+    ["Good to have: blog, testimonials", "testimonials", "hedge"],
+    ["Nice to have:\n- online ordering", "online ordering", "hedge"],
+    ["Must have:\n- menu page\nNice to have:\n- online ordering", "menu page", null],
+    ["Nice to have:\n- blog\n\nWe need online ordering", "online ordering", null],
+    ["Blog in phase two", "Blog", "hedge"],
+    ["Blog later on", "Blog", "hedge"],
+    ["Blog can be added later", "Blog", "hedge"],
+    ["Blog later", "Blog", null],
+  ]);
+});

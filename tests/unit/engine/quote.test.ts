@@ -89,3 +89,10 @@ test("half of a number, a range or a date is never a match", () => {
 test("a claim that ends in punctuation still matches", () => {
   expect(quoteIn("Budget is 15,000. Thanks", 1, "15,000.")?.text).toBe("15,000.");
 });
+
+test("review 1.9: a claim with no letter or digit, or half a character, is rejected", () => {
+  const text = "We need a website ❤️.";
+  expect(quoteIn(text, 1, "️")).toBeNull();
+  expect(quoteIn("Love it 😀 website", 1, "\ud83d")).toBeNull();
+  expect(quoteIn("Love it 😀 website", 1, "\ude00 website")).toBeNull();
+});

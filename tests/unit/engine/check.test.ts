@@ -473,7 +473,7 @@ describe("step 6: the evidence check", () => {
     });
 
     test("a full stop after Rs does not hide the limit", () => {
-      // "Rs." ends a sentence, so "5000" is a sentence of its own.
+      // "Rs." no longer ends a sentence, so there is no sentence 2: the single match in the message is used.
       const text = "Budget is under Rs. 5000";
       const { points } = only(text, { sentence: 2, quote: "5000", title: "X", decision: "budget" });
       expect(points[0]).toMatchObject({ label: "confirmed", quote: { text: "under Rs. 5000" } });
@@ -716,5 +716,326 @@ describe("every quote is the client's own words", () => {
     });
     // "by 20/12" sits in the same sentence as "ASAP", but the date itself is exact.
     expect(points.find((p) => p.decision === "deadline" && p.label === "confirmed")?.quote?.text).toBe("by 20/12");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Review findings: claims the client never made, and robustness. Ids match the review.
+// ---------------------------------------------------------------------------------------------
+
+describe("review 0.0: a short no after the point counts against it", () => {
+  test.each([
+    ["Login: not needed", "Login"],
+    ["Login - no", "Login"],
+    ["Blog (not needed)", "Blog"],
+    ["Login not reqd", "Login"],
+    ["Login not mandatory", "Login"],
+    ["Login ki zarurat nhi hai", "Login"],
+    ["Login mat rakhna", "Login"],
+    ["Login vendaam", "Login"],
+    ["Payment gateway venaam", "Payment gateway"],
+    ["Login thevai ila", "Login"],
+  ])("%j: %j is Unclear", (text, quote) => {
+    expect(only(text, { quote, title: quote }).points[0]).toMatchObject({ label: "unclear", reason: REASON.negation });
+  });
+
+  test("a no about something else does not count", () => {
+    expect(only("Need a website, no login", { quote: "website", title: "Website", decision: "deliverable" }).points[0])
+      .toMatchObject({ label: "confirmed" });
+    expect(only("Need a website, no login", { quote: "no login", title: "Login", exclusion: true }).points[0])
+      .toMatchObject({ label: "confirmed", exclusion: true });
+  });
+
+  test("a short no makes a real exclusion", () => {
+    expect(only("Login: not needed", { quote: "Login", title: "Login", exclusion: true }).points[0])
+      .toMatchObject({ label: "confirmed", exclusion: true });
+  });
+
+  test("judgement call: nai can mean new, and a mat can be a mat", () => {
+    expect(only("Nai website chahiye", { quote: "website", title: "Website", decision: "deliverable" }).points[0].label)
+      .toBe("confirmed");
+    expect(only("Website for my yoga mat shop", { quote: "Website for my yoga mat shop", title: "Website", decision: "deliverable" }).points[0].label)
+      .toBe("confirmed");
+  });
+});
+
+describe("review 0.1: a time or a number of days is not a date", () => {
+  test.each([
+    ["Need it within 10-15 days", "within 10-15 days"],
+    ["Need it within 10-15 days", "10-15"],
+    ["Deadline tomorrow 10.30 am", "tomorrow 10.30"],
+    ["Send by 6.30 pm today", "6.30 pm today"],
+    ["Launch Jan 2nd week", "Jan 2nd week"],
+    ["Launch Jan 2nd week", "Jan 2nd"],
+  ])("%j: %j is Unclear", (text, quote) => {
+    expect(only(text, { quote, title: "X", decision: "deadline" }).points[0])
+      .toMatchObject({ label: "unclear", reason: REASON.deadline });
+  });
+
+  test.each([
+    ["Launch on 20.12.2026", "20.12.2026"],
+    ["Launch Jan 2nd", "Jan 2nd"],
+    ["Launch on 20-12-2026", "20-12-2026"],
+  ])("%j: %j is still a date", (text, quote) => {
+    expect(only(text, { quote, title: "X", decision: "deadline" }).points[0].label).toBe("confirmed");
+  });
+});
+
+describe("review 0.2: one end of a range or a choice", () => {
+  test.each([
+    ["Budget 15k to 20k", "20k", "budget"],
+    ["Budget 15k to 20k", "15k", "budget"],
+    ["Budget between 15000 and 20000", "20000", "budget"],
+    ["Budget between 15000 and 20000", "15000", "budget"],
+    ["Budget 15k - 20k", "20k", "budget"],
+    ["5 se 6 pages hone chahiye", "6 pages", "size"],
+    ["2 ya 3 pages chahiye", "3 pages", "size"],
+    ["Need 3 4 pages", "4 pages", "size"],
+    ["Launch on 15th / 16th Jan", "16th Jan", "deadline"],
+  ] as const)("%j: %j is Unclear", (text, quote, decision) => {
+    expect(only(text, { quote, title: "X", decision }).points[0]).toMatchObject({ label: "unclear", reason: REASON.option });
+  });
+
+  test("a choice written with a slash is Unclear", () => {
+    expect(only("Need 5/6 pages", { quote: "5/6 pages", title: "X", decision: "size" }).points[0].label).toBe("unclear");
+  });
+
+  test.each([
+    ["Budget 15k to 20k", "15k to 20k"],
+    ["Budget between 15000 and 20000", "between 15000 and 20000"],
+  ])("%j: a budget quote holding the whole range stays Confirmed", (text, quote) => {
+    expect(only(text, { quote, title: "X", decision: "budget" }).points[0]).toMatchObject({ label: "confirmed", quote: { text: quote } });
+  });
+
+  test("judgement call: ya meaning yes is not a choice", () => {
+    expect(only("Ya we need a website", { quote: "website", title: "Website", decision: "deliverable" }).points[0].label)
+      .toBe("confirmed");
+    expect(only("Okay ya, need a website", { quote: "website", title: "Website", decision: "deliverable" }).points[0].label)
+      .toBe("confirmed");
+    expect(only("Website ya app chahiye", { quote: "Website", title: "Website", decision: "deliverable" }).points[0])
+      .toMatchObject({ label: "unclear", reason: REASON.option });
+  });
+});
+
+describe("review 0.3: more limits are kept", () => {
+  test.each([
+    ["Need atleast 5 pages", "5 pages", "size", "atleast 5 pages"],
+    ["Website with min 5 pages pls", "5 pages", "size", "min 5 pages"],
+    ["Budget less then 20k bro", "20k", "budget", "less then 20k"],
+    ["Budget till 20000 only", "20000", "budget", "till 20000"],
+    ["Budget 20k at max", "20k", "budget", "20k at max"],
+    ["Budget 20k and above is fine", "20k", "budget", "20k and above"],
+    ["Budget 20k se kam hona chahiye", "20k", "budget", "20k se kam"],
+    ["Pura kaam 20k ke andar", "20k", "budget", "20k ke andar"],
+    ["Budget 20k kulla mudinga", "20k", "budget", "20k kulla"],
+    ["I can pay Rs 2000 per page", "Rs 2000", "budget", "Rs 2000 per page"],
+    ["Budget 5k per month for maintenance", "5k", "budget", "5k per month"],
+    ["Budget 5k a month", "5k", "budget", "5k a month"],
+    ["Budget 5k monthly", "5k", "budget", "5k monthly"],
+    ["Rs 500 each", "Rs 500", "budget", "Rs 500 each"],
+  ] as const)("%j: %j becomes %j", (text, quote, decision, expected) => {
+    const { points } = only(text, { quote, title: "X", decision });
+    expect(points[0]).toMatchObject({ label: "confirmed", quote: { text: expected } });
+    expectQuotesCut(text, points);
+  });
+});
+
+describe("review 0.4: a date with after, onwards or days before", () => {
+  test.each([
+    ["Site should go live after 20 Jan", "20 Jan"],
+    ["20 Jan ke baad launch karna hai", "20 Jan"],
+    ["Go live 20 Jan onwards", "20 Jan"],
+    ["Event is on 20 Jan, need site 2 days before 20 Jan", "20 Jan"],
+    ["Launch 20 Jan apram", "20 Jan"],
+  ])("%j: %j is Unclear", (text, quote) => {
+    expect(only(text, { quote, title: "X", decision: "deadline" }).points[0].label).toBe("unclear");
+  });
+
+  test.each([
+    ["Need it before 20 Jan", "20 Jan", "before 20 Jan"],
+    ["20 Jan se pehle chahiye", "20 Jan", "20 Jan se pehle"],
+  ])("%j: %j is stretched to %j", (text, quote, expected) => {
+    expect(only(text, { quote, title: "X", decision: "deadline" }).points[0])
+      .toMatchObject({ label: "confirmed", quote: { text: expected } });
+  });
+});
+
+describe("review 0.5: more ways to say not decided", () => {
+  test.each([
+    ["Good to have: blog, testimonials", "blog"],
+    ["Good to have: blog, testimonials", "testimonials"],
+    ["Nice to have: blog section", "blog section"],
+    ["Optional - online payment", "online payment"],
+    ["Maybe later: blog", "blog"],
+    ["Must have:\n- menu page\nNice to have:\n- online ordering", "online ordering"],
+    ["Nice to have:\n- blog\n- gallery", "gallery"],
+    ["We are thinking to add login also", "login"],
+    ["Blog would be good", "Blog"],
+    ["Login in case required", "Login"],
+    ["Login and blog we can add later", "Login"],
+    ["Login and blog we can add later", "blog"],
+    ["Blog in phase 2", "Blog"],
+  ])("%j: %j is Unclear", (text, quote) => {
+    expect(only(text, { quote, title: quote }).points[0]).toMatchObject({ label: "unclear", reason: REASON.hedge });
+  });
+
+  test.each([
+    ["Must have:\n- menu page\nNice to have:\n- online ordering", "menu page"],
+    ["Nice to have:\n- blog\n\nWe need online ordering", "online ordering"],
+    ["Need online ordering, we can talk later", "online ordering"],
+  ])("%j: %j stays Confirmed", (text, quote) => {
+    expect(only(text, { quote, title: quote }).points[0].label).toBe("confirmed");
+  });
+});
+
+describe("review 0.6: approximate in other words", () => {
+  test.each([
+    ["Budget abt 20k", "20k", "budget"],
+    ["Budget lagbhag 20k hai", "20k", "budget"],
+    ["Budget 20k around", "20k", "budget"],
+    ["Budget 20k ke aas paas", "20k", "budget"],
+    ["Mostly 20 Jan deadline", "20 Jan", "deadline"],
+    ["Launch 20 Jan tentatively", "20 Jan", "deadline"],
+    ["Deadline 20 Jan (tentative)", "20 Jan", "deadline"],
+    ["I think 5 pages is enough", "5 pages", "size"],
+    ["5 pages I guess", "5 pages", "size"],
+  ] as const)("%j: %j is Unclear", (text, quote, decision) => {
+    expect(only(text, { quote, title: "X", decision }).points[0].label).toBe("unclear");
+  });
+});
+
+describe("review 0.7: a list that the client says is not complete", () => {
+  test.each([
+    ["Pages: home, about, services, contact etc.", "home, about, services, contact"],
+    ["Pages home, about, gallery...", "home, about, gallery"],
+    ["Pages home, about, gallery…", "home, about, gallery"],
+  ])("%j: %j is Unclear", (text, quote) => {
+    expect(only(text, { quote, title: "X", decision: "size" }).points[0]).toMatchObject({ label: "unclear", reason: REASON.size });
+  });
+});
+
+describe("review 0.8: not now, in other words", () => {
+  test.each([
+    ["Initially no online payment, cash on delivery only", "no online payment"],
+    ["Filhaal payment gateway nahi chahiye", "payment gateway"],
+    ["Ippodhaiku payment gateway vendam", "payment gateway"],
+    ["Payment gateway abi nahi", "Payment gateway"],
+    ["No blog this time", "No blog"],
+    ["No app in phase 1", "No app"],
+    ["No payment gateway for starters", "No payment gateway"],
+    ["No payment gateway for the time being", "No payment gateway"],
+    ["No payment gateway right now", "No payment gateway"],
+  ])("%j: %j is not a firm no", (text, quote) => {
+    expect(only(text, { quote, title: "X", exclusion: true }).points[0]).toMatchObject({ label: "unclear", exclusion: false });
+  });
+});
+
+describe("review 0.9: a title word must be the client's word", () => {
+  const title = (text: string, over: Partial<AiPoint>) => only(text, over).points[0].title;
+
+  test.each([
+    ["Need a multi-page website", "multi-page website", "Multilingual website", "deliverable", "Multi-page website"],
+    ["Website with product photos", "product photos", "Product photography", "purpose", "Product photos"],
+    ["Show our team members", "team members", "Membership", "purpose", "Team members"],
+    ["We run a bakery in Tamil Nadu", "Tamil Nadu", "Tamil language", "other", "Tamil Nadu"],
+  ] as const)("%j: %j cannot be titled %j", (text, quote, aiTitle, decision, expected) => {
+    expect(title(text, { quote, title: aiTitle, decision })).toBe(expected);
+  });
+
+  test("known endings still match", () => {
+    expect(title("Need image galleries", { quote: "image galleries", title: "Images gallery" })).toBe("Images gallery");
+    expect(title("Need booking", { quote: "booking", title: "Bookings" })).toBe("Bookings");
+    expect(title("Need online ordering", { quote: "online ordering", title: "Online orders" })).toBe("Online orders");
+    expect(title("We manage events", { quote: "manage events", title: "Event management" })).toBe("Event management");
+  });
+});
+
+describe("review 1.0 and 1.2: a full stop in an abbreviation does not end the sentence", () => {
+  test.each([
+    ["We can't go above Rs. 5000.", "5000", "budget"],
+    ["Budget is maybe Rs. 15000.", "15000", "budget"],
+    ["No need for a site with login, search etc. and payments.", "payments", "purpose"],
+    ["Maybe add a page for e.g. online ordering.", "online ordering", "purpose"],
+  ] as const)("%j: %j is Unclear", (text, quote, decision) => {
+    expect(only(text, { sentence: 2, quote, title: "X", decision }).points[0].label).toBe("unclear");
+  });
+
+  test.each([
+    ["Launch on Jan. 20.", "Jan. 20", "deadline"],
+    ["Budget is Rs. 15000.", "Rs. 15000", "budget"],
+  ] as const)("%j: %j is Confirmed", (text, quote, decision) => {
+    const { points } = only(text, { sentence: 1, quote, title: "X", decision });
+    expect(points[0]).toMatchObject({ label: "confirmed", quote: { text: quote } });
+  });
+});
+
+describe("review 1.1: a sentence wrapped onto the next line", () => {
+  test.each([
+    ["We definitely do not\nneed online payment.", "online payment"],
+    ["Maybe we will also want\r\nan online shop.", "online shop"],
+  ])("%j: %j is Unclear", (text, quote) => {
+    expect(only(text, { sentence: 2, quote, title: quote }).points[0].label).toBe("unclear");
+  });
+});
+
+describe("review 1.5: words next to hidden contacts", () => {
+  test("a quote copied from the hidden text keeps the client's own words", () => {
+    const text = "Send the contact form to info@bakery.com please.";
+    const { points, receipt } = only(text, { quote: "contact form to xxxx@xxxxxx.xxx", title: "Contact form" });
+    expect(points[0]).toMatchObject({ label: "confirmed", quote: { text: "contact form" }, title: "Contact form" });
+    expect(receipt.rejected).toEqual([]);
+    expectQuotesCut(text, points);
+  });
+
+  test("a quote of only hidden contacts is still rejected, but not as missing words", () => {
+    const { points, receipt } = only("Call 98765 43210 today", { quote: "xxxxx xxxxx", title: "Phone" });
+    expect(points).toEqual([]);
+    expect(receipt.rejected).toHaveLength(1);
+    expect(receipt.rejected[0].reason).not.toBe(REASON.rejected);
+  });
+
+  test("two round prices are not a phone number", () => {
+    const text = "Budget 75000 90000 rupees.";
+    const { points } = only(text, { quote: "75000 90000 rupees", title: "X", decision: "budget" });
+    expect(points[0]).toMatchObject({ label: "confirmed", quote: { text: "75000 90000 rupees" } });
+  });
+
+  test("a +91 number stops after its 10 digits", () => {
+    const text = "My number is +91 9876543210 5 pages needed.";
+    const { points } = only(text, { quote: "5 pages", title: "X", decision: "size" });
+    expect(points[0]).toMatchObject({ label: "confirmed", quote: { text: "5 pages" } });
+  });
+});
+
+describe("review 1.6: long runs of spaces stay fast", () => {
+  test("5000 characters take well under a second", () => {
+    const ones = "1 ".repeat(1248);
+    const text = "a" + " ".repeat(2500) + "b " + ones;
+    const started = performance.now();
+    checkPoints(text, [point({ quote: ones.trim(), title: "X", decision: "budget" })]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe("review 1.7: a long s", () => {
+  test("is read as s", () => {
+    const { points } = checkPoints("We need a ſimple site.", []);
+    expect(points[0]).toMatchObject({ decision: "look", category: "look", title: "Look and feel", reason: REASON.look });
+  });
+});
+
+describe("review 1.8: a Unicode line break ends the words before a number", () => {
+  test("a limit on the line before is not pulled in", () => {
+    const text = "Our shop is open from\u20285000 rupees budget";
+    const { points } = only(text, { sentence: 2, quote: "5000 rupees", title: "X", decision: "budget" });
+    expect(points[0]).toMatchObject({ label: "confirmed", quote: { text: "5000 rupees" } });
+  });
+});
+
+describe("review 1.9: a quote with no letter or digit", () => {
+  test("is rejected", () => {
+    const { points, receipt } = only("We need a website ❤️.", { quote: "️", title: "Budget", decision: "deliverable" });
+    expect(points).toEqual([]);
+    expect(receipt.rejected).toHaveLength(1);
   });
 });

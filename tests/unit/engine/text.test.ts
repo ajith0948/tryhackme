@@ -55,3 +55,76 @@ describe("phone numbers", () => {
     expect(maskContacts(text)).toBe(text);
   });
 });
+
+describe("review 1.0 and 1.2: abbreviations do not end a sentence", () => {
+  test.each([
+    ["We can't go above Rs. 5000. Need a site.", ["We can't go above Rs. 5000.", "Need a site."]],
+    ["Launch on Jan. 20. Budget is Rs. 15000.", ["Launch on Jan. 20.", "Budget is Rs. 15000."]],
+    ["Budget approx. 5000", ["Budget approx. 5000"]],
+    ["Add a page for e.g. online ordering. Thanks", ["Add a page for e.g. online ordering.", "Thanks"]],
+    ["Pages i.e. home and contact", ["Pages i.e. home and contact"]],
+    ["Login, search etc. and payments. Thanks", ["Login, search etc. and payments.", "Thanks"]],
+    // A capital letter after "etc." or a month still starts a new sentence.
+    ["Need a logo etc. Thanks", ["Need a logo etc.", "Thanks"]],
+    ["Launch on 20 Jan. Budget 20k.", ["Launch on 20 Jan.", "Budget 20k."]],
+    ["Budget is 5000 Rs. Need it soon", ["Budget is 5000 Rs.", "Need it soon"]],
+  ])("%j", (text, expected) => {
+    expect(splitSentences(text).map((s) => s.text)).toEqual(expected);
+  });
+});
+
+describe("review 1.1: a line that ends in a dangling word carries on", () => {
+  test.each([
+    ["We definitely do not\nneed online payment.", ["We definitely do not\nneed online payment."]],
+    ["Maybe we will also want\r\nan online shop.", ["Maybe we will also want\r\nan online shop."]],
+    ["Need online\nordering", ["Need online", "ordering"]],
+    ["Need a site\nwith booking", ["Need a site", "with booking"]],
+    ["Login - no\nBlog - yes", ["Login - no", "Blog - yes"]],
+    ["We need no\n\nlogin", ["We need no", "login"]],
+  ])("%j", (text, expected) => {
+    const found = splitSentences(text);
+    expect(found.map((s) => s.text)).toEqual(expected);
+    for (const s of found) expect(text.slice(s.start, s.end)).toBe(s.text);
+  });
+});
+
+describe("review 1.3: phone numbers with other separators", () => {
+  test.each([
+    "call 98765 43210",
+    "call +91 98765 43210",
+    "call +91 98765 43210",
+    "call +91 (98765) 43210",
+    "call 98765.43210",
+    "call 98765–43210",
+    "call 98765‑43210",
+    "call 98765  43210",
+  ])("%j is hidden", (text) => {
+    expect(maskContacts(text)).toBe(text.replace(/\d/g, "x"));
+  });
+
+  test("a +91 number is exactly 10 digits after 91", () => {
+    expect(maskContacts("My number is +91 9876543210 5 pages")).toBe("My number is +xx xxxxxxxxxx 5 pages");
+  });
+
+  test.each([
+    "Budget 60000–80000",
+    "Budget 75000 90000 rupees",
+    "Rs 70000–85050",
+    "Launch on 20.12.2026",
+    "Budget 15.000",
+    "Budget 15000-20000",
+  ])("%j is left alone", (text) => {
+    expect(maskContacts(text)).toBe(text);
+  });
+});
+
+describe("review 1.4: every part of an email is hidden", () => {
+  test.each([
+    ["Mail josé@gmail.com now", "Mail xxxxx@xxxxx.xxx now"],
+    ["mail राजु@x.com", "mail xxxx@x.xxx"],
+    ["mail o'brien@x.com", "mail x'xxxxx@x.xxx"],
+    ["mail o’brien@x.com", "mail x’xxxxx@x.xxx"],
+  ])("%j", (text, expected) => {
+    expect(maskContacts(text)).toBe(expected);
+  });
+});

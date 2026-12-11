@@ -53,3 +53,9 @@ test("greetings are not projects", () => {
   expect(quickScan("Good morning! Thank you.").looksLikeProject).toBe(false);
   expect(quickScan("need logo").looksLikeProject).toBe(true);
 });
+
+test("review 1.7: a long s is read as s", () => {
+  const hits = findVague("We need it ſoon");
+  expect(hits.map((h) => [h.decision, h.why])).toEqual([["deadline", "No exact date given."]]);
+  expect(quickScan("We need it ſoon").vague[0].why).toBe("No exact date given.");
+});

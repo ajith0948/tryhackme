@@ -7,7 +7,7 @@
 import type { Category, DecisionId, Point, Quote, Receipt, Rejection } from "@/contract";
 import type { AiPoint } from "./ai-point";
 import { clauseSignal, type ClauseSignal } from "./clauses";
-import { findQuote } from "./quote";
+import { findQuotes } from "./quote";
 import { maskContacts, splitSentences, type Sentence } from "./text";
 import { findVague, VAGUE_WHY, type VagueDecision, type VagueMatch } from "./vague";
 
@@ -18,6 +18,7 @@ import { findVague, VAGUE_WHY, type VagueDecision, type VagueMatch } from "./vag
 const STATED = "Stated in the client's own words.";
 const EXCLUDED = "The client says they do not want this.";
 const NOT_IN_MESSAGE = "These words are not in the message.";
+const ONLY_HIDDEN = "These words are contact details, which are hidden.";
 const OTHER_WHY = "This could be read more than one way.";
 const SIGNAL_WHY: Record<ClauseSignal, string> = {
   hedge: "The client has not decided yet.",
@@ -53,15 +54,21 @@ const cut = (ctx: Ctx, start: number, end: number): Quote => ({ text: ctx.origin
 const sentenceOf = (ctx: Ctx, q: Quote): Sentence | undefined =>
   ctx.sentences.find((s) => s.start <= q.start && q.end <= s.end);
 
+const LINE_BREAKS = ["\n", "\r", "\u2028", "\u2029"];
+/** Only the words next to a quote matter, so "before" and "after" stop 100 characters away. */
+const REACH = 100;
+
 /**
  * The masked message before `at` and after `to`. "After" stops at the end of the quote's sentence.
- * "Before" stops only at a line break, because a full stop in "approx. 5000" or "under Rs. 5000" also
- * ends a sentence, and that "approx" or "under" must still be seen.
+ * "Before" stops only at a line break, so a limit before a full stop that does end a sentence is still
+ * seen ("under Rs. 5000" is one sentence, but the AI may still name the wrong one).
  */
 function around(ctx: Ctx, q: Quote, at: number, to: number): { before: string; after: string } {
   const s = sentenceOf(ctx, q);
-  const lineStart = Math.max(ctx.masked.lastIndexOf("\n", at - 1), ctx.masked.lastIndexOf("\r", at - 1)) + 1;
-  return { before: ctx.masked.slice(lineStart, at), after: ctx.masked.slice(to, s?.end ?? ctx.masked.length) };
+  const head = ctx.masked.slice(Math.max(0, at - REACH), at);
+  const lineBreak = Math.max(...LINE_BREAKS.map((c) => head.lastIndexOf(c)));
+  const end = Math.min(s?.end ?? ctx.masked.length, to + REACH);
+  return { before: head.slice(lineBreak + 1), after: ctx.masked.slice(to, Math.max(to, end)) };
 }
 
 const vagueIn = (ctx: Ctx, q: Quote) => ctx.vague.filter((v) => v.start >= q.start && v.end <= q.end);
@@ -96,13 +103,40 @@ function widen(text: string, v: VagueMatch): [number, number] {
 }
 
 /** Trims a, an, the, ... (and any marks) off both ends of text[a, b). Null when nothing is left. */
-function trimEdges(text: string, a: number, b: number): [number, number] | null {
+function trimEdges(text: string, a: number, b: number, edges: Set<string> = EDGE_WORDS): [number, number] | null {
   const tokens = [...text.slice(a, b).matchAll(WORD)];
-  const keep = (t: RegExpExecArray | RegExpMatchArray) => !EDGE_WORDS.has(t[0].toLowerCase().replace(APOSTROPHES, "'"));
+  const keep = (t: RegExpExecArray | RegExpMatchArray) => !edges.has(t[0].toLowerCase().replace(APOSTROPHES, "'"));
   const first = tokens.findIndex(keep);
   if (first < 0) return null;
   const last = tokens.findLastIndex(keep);
   return [a + tokens[first].index!, a + tokens[last].index! + tokens[last][0].length];
+}
+
+/** Words next to hidden contacts that say nothing on their own: "call", "mail me at", "my number is". */
+const CONTACT_EDGE_WORDS = new Set([
+  ...EDGE_WORDS, "to", "at", "on", "or", "via", "me", "us", "my", "call", "mail", "email", "phone", "whatsapp", "number", "no",
+]);
+
+/**
+ * The longest piece of the quote that is the client's own words, not hidden contact details, trimmed
+ * to whole words. "contact form to xxxx@xxxxxx.xxx" gives "contact form". Null when nothing is left.
+ */
+function unhiddenPart(ctx: Ctx, q: Quote): Quote | null {
+  const isWordChar = (i: number) => /[\p{L}\p{M}\p{N}]/u.test(ctx.masked[i] ?? "");
+  let best: [number, number] | null = null;
+  let from = q.start;
+  for (let i = q.start; i <= q.end; i++) {
+    if (i < q.end && ctx.masked[i] === ctx.original[i]) continue;
+    // Never keep part of a word that is partly hidden ("x" of "xavier@...").
+    let a = from;
+    let b = i;
+    while (b > a && i < q.end && isWordChar(b - 1) && isWordChar(b)) b--;
+    while (a < b && a > q.start && isWordChar(a - 1) && isWordChar(a)) a++;
+    const piece = a < b ? trimEdges(ctx.masked, a, b, CONTACT_EDGE_WORDS) : null;
+    if (piece && (!best || piece[1] - piece[0] > best[1] - best[0])) best = piece;
+    from = i + 1;
+  }
+  return best ? cut(ctx, best[0], best[1]) : null;
 }
 
 /** The longest piece of the quote left between its vague words, or null. */
@@ -131,8 +165,11 @@ const NEVER_EXCLUDED = new Set<DecisionId>(["deadline", "size", "content", "done
 // "has", "had", "haven't" and the rest are our addition: they say the same as "have".
 const NOT_NOW = new Set([
   "have", "has", "had", "having", "haven't", "havent", "hasn't", "hasnt", "hadn't", "hadnt",
-  "yet", "now", "currently", "later", "abhi", "filhal", "ippo", "ippa",
+  "yet", "now", "currently", "later", "abhi", "abi", "filhal", "filhaal", "initially", "first", "phase", "stage", "v1",
 ]);
+const NOT_NOW_PHRASES = ["for starters", "this time", "for the time being", "to start with", "to begin with", "for the moment"];
+/** Tamil "ippo", "ippa", "ippodhaiku", "ippothaiku": now, for now. */
+const TAMIL_NOW = /^ipp[oa]/;
 
 /**
  * Judgement call: "its clause" is read as the quote's whole sentence. A "no" often reaches a clause from
@@ -140,7 +177,9 @@ const NOT_NOW = new Set([
  */
 function saysNotNow(ctx: Ctx, q: Quote): boolean {
   const s = sentenceOf(ctx, q);
-  return wordsOf(s ? s.text : ctx.masked.slice(q.start, q.end)).some((w) => NOT_NOW.has(w));
+  const words = wordsOf(s ? s.text : ctx.masked.slice(q.start, q.end));
+  const joined = ` ${words.join(" ")} `;
+  return words.some((w) => NOT_NOW.has(w) || TAMIL_NOW.test(w)) || NOT_NOW_PHRASES.some((p) => joined.includes(` ${p} `));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -152,7 +191,10 @@ const NUMBER = new RegExp(`\\p{Nd}+(?:[.,:/\\-]\\p{Nd}+)*|(?<![\\p{L}\\p{N}])(?:
 const HAS_NUMBER_WORD = new RegExp(`(?<![\\p{L}\\p{N}])(?:${NUMBER_WORDS})(?![\\p{L}\\p{N}])`, "iu");
 const HAS_DIGIT = /\p{Nd}/u;
 
-const APPROX = new Set(["about", "around", "approximately", "approx", "roughly", "nearly"]);
+const APPROX = new Set([
+  "about", "around", "approximately", "approx", "aprox", "appx", "abt", "roughly", "nearly",
+  "lagbhag", "lagbag", "kareeb", "karib", "takriban", "kittathatta",
+]);
 const MONTHS = [
   "jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june", "jul", "july",
   "aug", "august", "sep", "sept", "september", "oct", "october", "nov", "november", "dec", "december",
@@ -164,7 +206,7 @@ const CURRENCY_SIGN = /[₹$€£]$/u;
 function approximateBefore(text: string): boolean {
   let rest = text;
   for (let i = 0; i < 5; i++) {
-    rest = rest.replace(/\s+$/u, "");
+    rest = rest.trimEnd();
     if (rest.endsWith("~")) return true;
     if (CURRENCY_SIGN.test(rest)) {
       rest = rest.slice(0, -1);
@@ -181,7 +223,8 @@ function approximateBefore(text: string): boolean {
 }
 
 /** Judgement call: "5000 approx" or "5000ish" leaves the amount just as open as "approx 5000". */
-const APPROX_AFTER = /^(?:\s*(?:approx(?:imately)?|roughly)|-?ish)(?![\p{L}\p{N}])/iu;
+const APPROX_AFTER =
+  /^(?:\s*(?:approx(?:imately)?|aprox|appx|roughly|around|or\s+so|odd|ke\s+aas\s*paas|ke\s+aspaas|ke\s+kareeb|ke\s+karib|kitta|kittathatta)|-?ish)(?![\p{L}\p{N}])/iu;
 
 /** About, around, ... or ~ straight before a number, even outside the quote or after a currency sign. */
 function approximate(ctx: Ctx, q: Quote): boolean {
@@ -217,30 +260,97 @@ const DAY_RANGE = new RegExp(
   "iu",
 );
 
+/** "10-15 days", "10.30 am", "6-7 pm today": a number of days or a time, not a date. */
+const NOT_A_DATE_AFTER =
+  /^\s*(?:days?|din|weeks?|wks?|months?|years?|yrs?|hrs?|hours?|mins?|minutes?|am|pm|a\.m|p\.m|today|tomorrow|tonight|o'?clock|baje)(?![\p{L}])/iu;
+/** "Jan 2nd week" is a week, not a day. */
+const WEEK_AFTER = /^\s*(?:week|wk|half|fortnight)/iu;
+
 /**
  * Exactly one day with a month. Judgement call: a range or two dates ("20-25 Jan", "20 Jan – 25 Jan")
- * is a choice, not a date.
+ * is a choice, not a date. `after` is the rest of the sentence, so "10-15" before "days" is not a date.
  */
-function hasDayAndMonth(text: string): boolean {
+function hasDayAndMonth(text: string, after: string): boolean {
   if (DAY_RANGE.test(text)) return false;
+  const rest = (end: number) => text.slice(end) + after;
   const found: [number, number][] = [];
   const note = (start: number, end: number) => {
     if (!found.some(([a, b]) => start < b && a < end)) found.push([start, end]);
   };
   for (const re of [DAY_MONTH, MONTH_DAY]) {
-    for (const m of text.matchAll(new RegExp(re.source, "giu"))) note(m.index, m.index + m[0].length);
+    for (const m of text.matchAll(new RegExp(re.source, "giu"))) {
+      const end = m.index + m[0].length;
+      if (!WEEK_AFTER.test(rest(end))) note(m.index, end);
+    }
   }
   for (const m of text.matchAll(NUMERIC_DATE)) {
-    if (numericDateIsClear(m[1], m[3], m[4])) note(m.index, m.index + m[0].length);
+    const end = m.index + m[0].length;
+    const time = m[2] === "." && m[4] === undefined; // "10.30" is a time
+    if (!time && !NOT_A_DATE_AFTER.test(rest(end)) && numericDateIsClear(m[1], m[3], m[4])) note(m.index, end);
   }
   return found.length === 1;
 }
 
-/** Judgement call: "5-6 pages" is a choice, like "5 or 6 pages". */
+/** Judgement call: "5-6 pages", "5/6 pages" and "5 se 6 pages" are a choice, like "5 or 6 pages". */
 const NUMBER_RANGE = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:\\p{Nd}+|${NUMBER_WORDS})\\s*(?:[-–—]|to)\\s*(?:\\p{Nd}+|${NUMBER_WORDS})(?![\\p{L}\\p{N}])`,
+  `(?<![\\p{L}\\p{N}])(?:\\p{Nd}+|${NUMBER_WORDS})\\s*(?:[-–—/]|to|till|se|ya)\\s*(?:\\p{Nd}+|${NUMBER_WORDS})(?![\\p{L}\\p{N}])` +
+    `|(?<![\\p{L}])between\\s+(?:\\p{Nd}+|${NUMBER_WORDS})\\s+and\\s+(?:\\p{Nd}+|${NUMBER_WORDS})(?![\\p{L}\\p{N}])`,
   "iu",
 );
+
+// One end of a range or a choice: "15k to [20k]", "between 15000 and [20000]", "[15k] - 20k", "3 [4 pages]".
+const NUM = `(?:\\p{Nd}+(?:[.,]\\p{Nd}+)*(?:k|l|st|nd|rd|th)?|${NUMBER_WORDS})`;
+const MONEY = "(?:(?:₹|\\$|rs\\.?|inr|rupees?)\\s*)?";
+const JOIN = "(?:to|till|until|se|ya|or|illana|[-–—/])";
+const UNIT = "(?:pages?|screens?|designs?|posts?|thousand|lakhs?|rupees|days?|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)";
+const RANGE_BEFORE = new RegExp(
+  `(?:(?<![\\p{L}\\p{N}])${NUM}\\s*(?:(${UNIT})\\.?\\s*)?${MONEY}${JOIN}` +
+    `|(?<![\\p{L}\\p{N}])between\\s*${MONEY}${NUM}\\s*${MONEY}and` +
+    `|(?<![\\p{L}\\p{N}])between)\\s*${MONEY}$` +
+    `|(?<![\\p{L}\\p{N}.,:/-])\\p{Nd}+\\s+$`,
+  "iu",
+);
+const RANGE_AFTER = new RegExp(`^\\s*${MONEY}${JOIN}\\s*${MONEY}${NUM}(?![\\p{L}\\p{N}])`, "iu");
+const ENDS_WITH_NUMBER = new RegExp(`(?:\\p{Nd}(?:k|l|st|nd|rd|th)?|(?<![\\p{L}])(?:${NUMBER_WORDS}))$`, "iu");
+const singular = (word: string) => word.toLowerCase().replace(/s$/, "");
+
+function oneEndOfRange(ctx: Ctx, q: Quote): boolean {
+  const body = ctx.masked.slice(q.start, q.end);
+  const { before, after } = around(ctx, q, q.start, q.end);
+  const m = before.match(RANGE_BEFORE);
+  // A unit between the other number and the join ("5 pages to") must be the quote's own unit.
+  if (m && STARTS_WITH_NUMBER.test(body) && (!m[1] || wordsOf(body).some((w) => singular(w) === singular(m[1])))) return true;
+  const tail = after.match(RANGE_AFTER);
+  if (!tail) return false;
+  if (ENDS_WITH_NUMBER.test(body)) return true;
+  // "20 Jan to 25 Jan", "5 pages to 6 pages": the same last word after the other number.
+  const last = body.match(/(\p{L}+)\.?$/u)?.[1];
+  const next = after.slice(tail[0].length).match(/^\s*(\p{L}+)/u)?.[1];
+  return last !== undefined && next !== undefined && singular(last) === singular(next);
+}
+
+// A start date, or a date some days before another one, is not the deadline.
+const START_DATE_BEFORE = /(?<![\p{L}])(?:after|post|starting|starting\s+from|start\s+from)\s*$/iu;
+const START_DATE_AFTER =
+  /^\s*(?:onwards?|ke\s+baa?d|ke\s+baadh|apram|apparam|appuram|or\s+later|or\s+after|and\s+after)(?![\p{L}])/iu;
+const DAYS_BEFORE = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:\\p{Nd}+|a|an|${NUMBER_WORDS}|few|couple(?:\\s+of)?)\\s*(?:days?|din|weeks?|wks?|months?|hrs?|hours?)\\s+(?:before|prior\\s+to|ahead\\s+of)\\s*$`,
+  "iu",
+);
+
+function notTheDeadline(ctx: Ctx, q: Quote): boolean {
+  const { before, after } = around(ctx, q, q.start, q.end);
+  return START_DATE_BEFORE.test(before) || START_DATE_AFTER.test(after) || DAYS_BEFORE.test(before);
+}
+
+/** "home, about, contact etc." or "home, about...": the client says the list goes on. */
+const GOES_ON = /^[\s,]*(?:\.\.\.|…|(?:and|&)\s+(?:more|others)(?![\p{L}]))/iu;
+function listGoesOn(ctx: Ctx, q: Quote): boolean {
+  const { after } = around(ctx, q, q.start, q.end);
+  if (GOES_ON.test(after)) return true;
+  const at = q.end + after.match(/^[\s,]*/u)![0].length;
+  return ctx.vague.some((v) => v.start === at && v.decision === "size");
+}
 
 /**
  * A list of two or more names: "home, about and contact". Judgement call: words that describe a size
@@ -259,7 +369,7 @@ function isList(text: string): boolean {
 function hasEvidence(ctx: Ctx, q: Quote, decision: "deadline" | "size" | "budget"): boolean {
   if (approximate(ctx, q)) return false;
   const text = ctx.masked.slice(q.start, q.end);
-  if (decision === "deadline") return hasDayAndMonth(text);
+  if (decision === "deadline") return hasDayAndMonth(text, around(ctx, q, q.start, q.end).after);
   if (decision === "budget") return HAS_DIGIT.test(text);
   if (NUMBER_RANGE.test(text)) return false;
   return HAS_DIGIT.test(text) || HAS_NUMBER_WORD.test(text) || isList(text);
@@ -268,12 +378,24 @@ function hasEvidence(ctx: Ctx, q: Quote, decision: "deadline" | "size" | "budget
 const CURRENCY = "(?:₹|\\$|rs\\.?|inr)";
 const STARTS_WITH_NUMBER = new RegExp(`^(?:${CURRENCY}\\s*)?(?:\\p{Nd}|(?:${NUMBER_WORDS})(?![\\p{L}]))`, "iu");
 const LIMIT_BEFORE = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:not more than|less than|more than|at least|up ?to|under|below|within|maximum|max|minimum|over|from)\\s*(?:${CURRENCY}\\s*)?$`,
+  `(?<![\\p{L}\\p{N}])(?:not more th[ae]n|no more th[ae]n|not less th[ae]n|no less th[ae]n|less th[ae]n|more th[ae]n|` +
+    `at least|atleast|at most|atmost|up ?to|under|below|above|within|maximum|max|minimum|min|over|from|till|until|before)` +
+    `\\s*(?:${CURRENCY}\\s*)?$`,
   "iu",
 );
-const LIMIT_AFTER = /^(?:\s*(?:maximum|max|at most|minimum|at least|or less|or more|or below|or above)(?![\p{L}\p{N}])|\+)/iu;
+/** Limits after the number, in English, Hindi and Tamil, and amounts per something ("per page", "a month"). */
+const LIMIT_AFTER = new RegExp(
+  "^(?:\\s*(?:maximum|max|at\\s+max|at\\s+most|at\\s+the\\s+most|minimum|min|at\\s+least|atleast|" +
+    "or\\s+less|or\\s+more|or\\s+below|or\\s+above|or\\s+under|or\\s+over|and\\s+above|and\\s+below|and\\s+more|and\\s+less|onwards?|" +
+    "se\\s+kam|se\\s+zyada|se\\s+jyada|se\\s+adhik|se\\s+pehle|se\\s+pahle|ke\\s+pehle|ke\\s+andar|tak|" +
+    "kulla|ku\\s+mela|ku\\s+kela|ku\\s+kammi|munnadi|ku\\s+munnadi|" +
+    "monthly|yearly|annually|weekly|daily|each|per\\s+\\p{L}+|" +
+    "(?:a|an|every)\\s+(?:month|year|week|day|page|hour|piece|item|post|design)s?)(?![\\p{L}\\p{N}])" +
+    "|\\s*/\\s*(?:month|mo|year|yr|week|wk|day|page|hr|hour)(?![\\p{L}\\p{N}])|\\+)",
+  "iu",
+);
 
-/** "5000" must never be stated when the client wrote "under 5000" or "5000 max". */
+/** "5000" must never be stated when the client wrote "under 5000", "5000 max" or "Rs 2000 per page". */
 function keepLimits(ctx: Ctx, q: Quote): Quote {
   const { before, after } = around(ctx, q, q.start, q.end);
   let start = q.start;
@@ -282,8 +404,13 @@ function keepLimits(ctx: Ctx, q: Quote): Quote {
     const m = before.match(LIMIT_BEFORE);
     if (m) start = q.start - before.length + m.index!;
   }
-  const tail = after.match(LIMIT_AFTER);
-  if (tail) end += tail[0].length;
+  // Up to three in a row: "Rs 2000 per page max".
+  for (let k = 0, rest = after; k < 3; k++) {
+    const tail = rest.match(LIMIT_AFTER);
+    if (!tail) break;
+    end += tail[0].length;
+    rest = rest.slice(tail[0].length);
+  }
   return start === q.start && end === q.end ? q : cut(ctx, start, end);
 }
 
@@ -295,7 +422,7 @@ const QUOTE_TITLED = new Set<DecisionId>(["deadline", "size", "budget"]);
 const NEUTRAL = new Set([
   "a", "an", "the", "of", "for", "and", "or", "to", "in", "on", "with", "by", "at", "from", "is", "are", "page",
   "pages", "number", "deadline", "date", "launch", "budget", "look", "feel", "style", "business", "name",
-  "audience", "location", "language", "feature",
+  "audience", "location", "feature",
 ]);
 /** Judgement call: "not" and "wanted" are neutral only for an exclusion, so a title never turns a wish into a no. */
 const NEUTRAL_IN_EXCLUSIONS = new Set(["not", "wanted"]);
@@ -306,7 +433,31 @@ const YOU = new Set(["you", "you'll", "your", "yours", "yourself", "u"]);
 
 /** Ignore a final s, but keep very short words whole ("is", "us", "ads"). */
 const stem = (w: string) => (w.length >= 4 && w.endsWith("s") ? w.slice(0, -1) : w);
-const sameWord = (a: string, b: string) => a === b || (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4));
+
+/**
+ * A word and the word with a known ending taken off: s, es, ing, ed, er, ment (and ies for y).
+ * After ing, ed and er the root may also have lost an e ("managing") or doubled a letter ("shopping").
+ * The root keeps at least 3 letters.
+ */
+const ENDINGS = ["ment", "ing", "ies", "es", "ed", "er", "s"];
+function roots(word: string): Set<string> {
+  const found = new Set([word]);
+  for (const ending of ENDINGS) {
+    if (!word.endsWith(ending) || word.length - ending.length < 3) continue;
+    const root = word.slice(0, -ending.length);
+    found.add(ending === "ies" ? `${root}y` : root);
+    if (ending === "ing" || ending === "ed" || ending === "er") {
+      found.add(`${root}e`);
+      if (/(\p{L})\1$/u.test(root)) found.add(root.slice(0, -1));
+    }
+  }
+  return found;
+}
+/** Two words match only when they are the same after taking a known ending off ("orders", "ordering"). */
+const sameWord = (a: string, b: string) => {
+  const of = roots(a);
+  return [...roots(b)].some((r) => of.has(r));
+};
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -314,7 +465,6 @@ function titlePasses(title: string, quote: string, decision: DecisionId, exclusi
   const words = wordsOf(title);
   if (words.length === 0) return false;
   const said = wordsOf(quote);
-  const stems = said.map(stem);
   const clientDoesIt =
     (decision === "content" || decision === "hosting") &&
     said.some((w) => SELF.has(w)) &&
@@ -325,7 +475,7 @@ function titlePasses(title: string, quote: string, decision: DecisionId, exclusi
       NEUTRAL.has(stem(w)) ||
       (exclusion && NEUTRAL_IN_EXCLUSIONS.has(w)) ||
       (clientDoesIt && WHO.has(w)) ||
-      stems.some((s) => sameWord(stem(w), s)),
+      said.some((s) => sameWord(w, s)),
   );
 }
 
@@ -387,11 +537,14 @@ function checkOne(ctx: Ctx, ai: AiPoint, full: Quote): Working {
     return Object.assign(w, { exclusion: true, reason: EXCLUDED });
   }
 
-  // 6. Evidence check.
+  // 6. Evidence check. Then: one end of a range, a start date, or a list the client says goes on.
   if (decision === "deadline" || decision === "size" || decision === "budget") {
     if (!hasEvidence(ctx, w.quote, decision)) return unclear(unclearReason(ctx, full, decision));
-    w.quote = keepLimits(ctx, w.quote);
+    if (oneEndOfRange(ctx, w.quote)) return unclear(SIGNAL_WHY.option);
+    if (decision === "deadline" && notTheDeadline(ctx, w.quote)) return unclear(unclearReason(ctx, full, decision));
   }
+  if (isVagueDecision(decision) && listGoesOn(ctx, w.quote)) return unclear(unclearReason(ctx, full, decision));
+  if (decision === "deadline" || decision === "size" || decision === "budget") w.quote = keepLimits(ctx, w.quote);
 
   w.reason = STATED;
   return w;
@@ -458,16 +611,26 @@ export function checkPoints(original: string, proposed: AiPoint[]): { points: Po
   const seen = new Set<string>();
   const work: Working[] = [];
 
+  const reject = (ai: AiPoint, reason: string) => {
+    // Judgement call: the same invented point twice is listed once.
+    const key = `${ai.decision}|${fold(ai.quote)}`;
+    if (seenRejected.has(key)) return;
+    seenRejected.add(key);
+    rejected.push({ title: ai.title, quote: ai.quote.trim() ? ai.quote : null, reason });
+  };
+  const isHidden = (q: Quote) => masked.slice(q.start, q.end) !== original.slice(q.start, q.end);
+
   for (const ai of proposed) {
-    // 1. Quote check. Words that only exist in the masked text (hidden contacts) were never written.
-    const found = findQuote(masked, ctx.sentences, ai.sentence, ai.quote);
-    if (!found || masked.slice(found.start, found.end) !== original.slice(found.start, found.end)) {
-      // Judgement call: the same invented point twice is listed once.
-      const key = `${ai.decision}|${fold(ai.quote)}`;
-      if (!seenRejected.has(key)) {
-        seenRejected.add(key);
-        rejected.push({ title: ai.title, quote: ai.quote.trim() ? ai.quote : null, reason: NOT_IN_MESSAGE });
-      }
+    // 1. Quote check. Words that only exist in the masked text (hidden contacts) were never written,
+    // so a quote that reaches into them keeps only the client's own words around them.
+    const all = findQuotes(masked, ctx.sentences, ai.sentence, ai.quote);
+    if (all.length === 0) {
+      reject(ai, NOT_IN_MESSAGE);
+      continue;
+    }
+    const found = isHidden(all[0]) ? unhiddenPart(ctx, all[0]) : all[0];
+    if (!found) {
+      reject(ai, ONLY_HIDDEN);
       continue;
     }
 
@@ -476,7 +639,19 @@ export function checkPoints(original: string, proposed: AiPoint[]): { points: Po
     if (seen.has(key)) continue;
     seen.add(key);
 
-    work.push(checkOne(ctx, ai, cut(ctx, found.start, found.end)));
+    const w = checkOne(ctx, ai, cut(ctx, found.start, found.end));
+    // Judgement call: the same words twice in the sentence. We cannot tell which one the AI meant, so
+    // a Confirmed point stays Confirmed only if every place says the same ("on 20 Jan ... 2 days before 20 Jan").
+    if (w.label === "confirmed") {
+      for (const other of all.slice(1).filter((q) => !isHidden(q))) {
+        const alt = checkOne(ctx, ai, cut(ctx, other.start, other.end));
+        if (alt.label === "confirmed" && alt.exclusion === w.exclusion && fold(alt.quote.text) === fold(w.quote.text)) continue;
+        const reason = alt.label === "unclear" ? alt.reason : SIGNAL_WHY.option;
+        Object.assign(w, { label: "unclear", exclusion: false, quote: w.full, reason, downgraded: true });
+        break;
+      }
+    }
+    work.push(w);
   }
 
   // Two Confirmed deadlines, or two Confirmed budgets, that say different things are both Unclear.
