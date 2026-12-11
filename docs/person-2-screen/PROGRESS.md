@@ -1,7 +1,7 @@
 # Person 2 progress
 
 - [x] Task 1: Paste screen (Sonnet)
-- [ ] Task 2: Send it for review (Sonnet)
+- [x] Task 2: Send it for review (Sonnet)
 - [ ] Task 3: Show the review (Sonnet)
 - [ ] Task 4: Edit the brief and checklist (Sonnet)
 - [ ] Task 5: Questions (Sonnet)
@@ -17,3 +17,5 @@ One line for each finished task.
 
 - Task 1: paste screen with samples, vague-word warnings and the navy and gold colours. Light theme only (the dark
   `@custom-variant` line stays, so the phone's dark mode cannot leak in).
+- Task 2: `requestReview` (45-second limit, never throws, server messages shown word for word, 8 tests), the working
+  view, the failed state (text kept, Try again) and the banner.
