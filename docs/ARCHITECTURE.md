@@ -52,9 +52,8 @@ Nobody edits the other person's files, so the two halves join without conflicts.
 - `POST /api/review` takes `{ text }` and returns a `ReviewResult`, or a `ReviewError` with status 400 or 429.
 - `quickScan(text)` runs in the browser and returns instantly.
 
-`src/plug/` decides who answers. Today it points at `src/mock/` (demo data), so Person 2 can build
-the whole screen before the engine exists. When the engine is ready, Person 1 changes one line in
-each plug file. Nothing else changes.
+`src/plug/` decides who answers, and it points at `src/engine/`. While the screen was being built it pointed at demo
+data, so the screen could be finished before the engine.
 
 ## Main decisions, and why
 

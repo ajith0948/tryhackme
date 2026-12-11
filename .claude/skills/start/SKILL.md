@@ -5,7 +5,7 @@ description: Start or carry on building BriefReady. Use when the user types star
 
 1. Read `CLAUDE.local.md` to see which person this is, then that person's `PROGRESS.md`.
 2. If `node_modules` is missing, run `npm ci`. If the branch is `main`, the halves are joined: look for unticked tasks
-   in both `PROGRESS.md` files, and follow "Fixing things after the join" in `docs/JOIN.md`.
+   in both `PROGRESS.md` files.
 3. Find the first unticked task. Read that task in `PLAN.md`, and the documents it names. Do not
    read the whole plan.
 4. Tell the user in one line: the task, its model, and what they will see at the end.
