@@ -74,7 +74,7 @@ If a quote covers several clauses, "before" looks in its first clause and "after
 
 | Signal | Words |
 |---|---|
-| hedge | maybe, perhaps, possibly, might, probably, ideally, hopefully, eventually, optional, not sure, thinking of, thinking about, considering, nice to have, would be nice, if, shayad, agar |
+| hedge | maybe, perhaps, possibly, might, probably, ideally, hopefully, eventually, optional, not sure, thinking of, thinking about, considering, nice to have, would be nice, if, shayad, agar, may need, may want, may add, may be, may also, could add, could also |
 | negation | no, not, never, without, cannot, every word ending in n't, and dont, doesnt, didnt, wont, cant, isnt, arent, wouldnt, shouldnt |
 | negation in Hindi or Tamil | nahi, nahin, vendam, venam, illa, illai |
 | option | or, either |
@@ -85,13 +85,17 @@ Not an option: *or* straight before *less, more, under, over, below* or *above*.
 
 **When a signal counts against a quote:**
 
-- hedge: inside the quote; or before it in the same clause; or straight after it; or as the clause's last word.
+- hedge: inside the quote; or before it in the same clause; or straight after it; or as the clause's last word;
+  or, for *if* and *maybe later*, anywhere after it in the same clause ("ordering for the shop if possible").
 - negation: inside the quote; or before it in the same clause; or anywhere after it in the same clause as *not*
   or an n't word followed by *need, needed, want, wanted, require, required* or *necessary*.
 - Hindi or Tamil negation: anywhere in the same clause, because it usually comes last.
 - option: inside the quote, or one of the 4 words before or after it in the same clause.
 - **Trailing hedge:** a clause of 4 words or fewer that contains a hedge and follows a comma, semicolon or dash
   (not *and*) also counts against the clause just before it ("online ordering, if possible").
+- **Bare hedge:** a clause of 4 words or fewer made only of hedge words and *possible, later, sure, yet, but, only,
+  though, may, be, you, can, we, not* counts against the clause before it, even after *but* ("a shop but maybe
+  later"). One that starts with *if* also counts against the clause after it ("if possible, we need ordering").
 - **Lists carry on:** after a comma, a clause inherits the last clause's hedge or negation, even one that was
   itself inherited, unless it starts with *but, though, although, except, however, just* or *only*, or contains
   one of *need, want, have, is, are, will, should, must, can, send, make, build, give, please, chahiye, venum,
