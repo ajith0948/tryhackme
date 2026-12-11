@@ -4,9 +4,7 @@ description: Start or carry on building BriefReady. Use when the user types star
 ---
 
 1. Read `CLAUDE.local.md` to see which person this is, then that person's `PROGRESS.md`.
-2. If `node_modules` is missing, run `npm ci`. Before the first commit, run `git config user.email`. If it does not end in
-   `@users.noreply.github.com`, **STOP**: everyone can see a public project's emails. Ask the user to do step 3 of
-   `START-HERE.md`.
+2. If `node_modules` is missing, run `npm ci`.
 3. Find the first unticked task. Read that task in `PLAN.md`, and the documents it names. Do not
    read the whole plan.
 4. Tell the user in one line: the task, its model, and what they will see at the end.
