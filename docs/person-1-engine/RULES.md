@@ -10,8 +10,8 @@ Emails and phone numbers are replaced before the AI call, **keeping the same len
 position still matches the original. Letters and digits become `x`; `@ . + - ( )` and spaces stay.
 
 A phone number is `+` and 10 to 14 digits, or 10 digits starting with 6, 7, 8 or 9 (with 0 or 91 allowed in
-front). One space or dash may sit between digits. Two numbers joined by a dash that both end in 00 are a
-price range, not a phone number.
+front). A single space or dash may sit between any two digits. Two numbers joined by a dash are a price range,
+not a phone number, when both end in 00, or when *₹, rs, inr* or *rupees* comes straight before or after.
 
 A sentence is dropped when it has no letters and no digits (such as "🙏"), so the AI never sees it.
 
@@ -36,7 +36,7 @@ soon* or *dry clean*.
 | Confirmed | Stated in the client's own words. |
 | Confirmed, and an exclusion | The client says they do not want this. |
 | Missing | Not mentioned in the message. |
-| Missing `size`, when a Confirmed quote contains *page* | Only some pages are named. |
+| Missing `size`, when a Confirmed quote contains *page* | No full list of pages given. |
 | Unclear: hedge | The client has not decided yet. |
 | Unclear: negation | The sentence says no or not, so please check. |
 | Unclear: option | The client gives more than one choice. |
@@ -81,6 +81,7 @@ If a quote covers several clauses, "before" looks in its first clause and "after
 
 Not a hedge: *if* straight after *know, see, check, ask, me* or *wondering*.
 Not a negation: *no* or *not* straight before *more than, less than* or *over*.
+Not an option: *or* straight before *less, more, under, over, below* or *above*.
 
 **When a signal counts against a quote:**
 
@@ -115,8 +116,9 @@ They fail when *about, around, approximately, approx, roughly, nearly* or *~* co
 even with a currency sign between them, and even if the AI left that word out of its quote.
 
 **Limits are kept.** When *under, below, up to, upto, within, max, maximum, less than, more than, not more than,
-over, at least, minimum* or *from* comes straight before the number, stretch the quote to include it.
-"20,000" must never be stated when the client wrote "under 20,000".
+over, at least, minimum* or *from* comes straight before the number, or *max, maximum, at most, minimum, at least, or
+less, or more, or below, or above* or *+* comes straight after the quote, stretch the quote to include it. "5000" must
+never be stated when the client wrote "under 5000" or "5000 max".
 
 ## 7. Title check
 
@@ -131,8 +133,8 @@ deadline, date, launch, budget, look, feel, style, business, name, audience, loc
 feature.*
 
 **Who does what must not be swapped.** For content and hosting points, *client, will, supplies, provides, sends*
-and *gives* are neutral only when the quote contains *I, I'll, we, we'll, my* or *our*. If such a title fails, it
-becomes `The client said "<quote>"`.
+and *gives* are neutral only when the quote contains *I, I'll, we, we'll, my* or *our*. When a
+content or hosting title fails for any reason, it becomes `The client said "<quote>"`.
 
 ## 8. Order of checks for each AI point
 
@@ -144,7 +146,8 @@ becomes `The client said "<quote>"`.
 4. Confirmed only: clause check. An exclusion needs a negation; with one it stays a Confirmed exclusion.
    Any other signal, or an exclusion without a negation, makes it Unclear.
 5. An exclusion also becomes Unclear when it is about deadline, size, content, done, budget or hosting, or when
-   its clause contains *have* or *yet*. "We don't have a logo yet" does not mean they do not want one.
+   its clause contains *have, yet, now, currently, later, abhi, filhal, ippo* or *ippa*. "We don't have a logo yet" does not
+   mean they do not want one, and "Payment abhi nahi" only means not now.
 6. Confirmed only, and not an exclusion: evidence check. Fails: Unclear.
 7. Title check.
 
@@ -186,6 +189,9 @@ non-exclusion point has the trigger in its quote.
 | hosting | responsibilities | Domain and hosting | responsibilities | |
 | other | constraints | never Missing | other | |
 
+A Confirmed exclusion that mentions *pay* or *payment* turns off ordering-payment and booking-payment. One that
+mentions *delivery* or *deliver* turns off ordering-delivery. They are then neither missing nor asked.
+
 Triggers match whole words and their endings (*order* matches *ordering*, *booking* matches *bookings*).
 A bare "shop" or "book" is not a trigger: "website for my book shop" says nothing about selling online.
 
@@ -197,7 +203,8 @@ Missing point.
 an item when its quote mentions it (*text, copy, words, writing*; *photo, image, picture*; *logo*);
 *content* or *everything* covers all three. Uncovered items become one Missing point, for example "Who
 supplies the text and logo", even if there is also an Unclear content point. List the items as *text*,
-*photos*, *logo*, joined as "a, b and c". When a logo is the only Confirmed deliverable, leave out the `content`
+*photos*, *logo*, joined as "a, b and c". A logo is also covered when a Confirmed deliverable's quote mentions it,
+because the freelancer is making it. When a logo is the only Confirmed deliverable, leave out the `content`
 decision completely.
 
 **Project type:** `website` or `general`. Look for *website, web site, site, web page, webpage, landing page* or
@@ -229,6 +236,7 @@ For each field, Confirmed lines first, then open lines, both in checklist order:
 - Not included: one line per Confirmed exclusion (its title, source client). If none: `None stated`,
   source none.
 - Other details: Confirmed points first, then Unclear points. Left out when empty.
+- A field with no lines is left out. A line that joins several quotes keeps the first one as its `quote`.
 - Can wait, always, source tbc: `Who approves the work, revision rounds, who owns the files and accounts,
   and support after launch: to be confirmed` (one line).
 
@@ -241,7 +249,7 @@ category is `deliverables` or `features`. Text is the title, plus in brackets:
   when the project is general
 - anything with open follow-ups: `(<names> to be confirmed)`; if both apply, one bracket holds all the names. Names: ordering-payment "payment",
   ordering-delivery "delivery or pickup", booking-payment "payment", login-who "who can sign up". Joined
-  with "and".
+  as "a and b" or "a, b and c".
 
 ## 13. Questions
 
@@ -253,7 +261,7 @@ and Unclear `purpose` points, which always get one each. The first 7 go in `ques
 | Decision | When missing | When unclear |
 |---|---|---|
 | deliverable | What exactly should be delivered: a website, an app, a logo, or something else? | You said "{q}". What exactly should be delivered? |
-| purpose | Website: What should the website do for you: show your work, bring in enquiries, sell online, or something else? Other: What should it do for you, and who will use it? | You said "{q}". Should that be part of this project: yes, no, or later? |
+| purpose | Website: What should the website do for you: show your work, bring in enquiries, sell online, or something else? Other: What is it for, and who will use it? | You said "{q}". Should that be part of this project: yes, no, or later? |
 | ordering-payment and ordering-delivery, as one | For online ordering, should customers pay online, pay when they get the order, or something else? And will you deliver, offer pickup, or both? | |
 | ordering-upkeep | Who will keep the items and prices up to date after launch? | |
 | booking-payment | For bookings, should people pay online, pay in person, or something else? | |
@@ -270,7 +278,9 @@ and Unclear `purpose` points, which always get one each. The first 7 go in `ques
 | other | | You said "{q}". Can you tell me exactly what you need? |
 
 A follow-up that is Unclear uses its "when missing" question. If only one of ordering-payment and
-ordering-delivery is open, still ask the joint question, and list only the open one in `decisions`. For `content`,
+ordering-delivery is open, list only that one in `decisions` and ask only its half: "For online ordering, should customers
+pay online, pay when they get the order, or something else?" or "For online ordering, will you deliver, offer pickup,
+or both?" For `content`,
 `{q}` joins every content point, Confirmed and Unclear.
 
 When a logo is the only Confirmed deliverable, missing `purpose` asks "Where will the logo be used?" and missing
@@ -329,7 +339,7 @@ For each point return:
 
 The decisions:
 - deliverable: the thing being made, such as a website or a logo.
-- purpose: what it must do, and its features.
+- purpose: what it must do, and its features. What kind of business the client has is "other".
 - size: how many pages, screens or files.
 - deadline: when it is needed.
 - content: who supplies the text, photos and logo.

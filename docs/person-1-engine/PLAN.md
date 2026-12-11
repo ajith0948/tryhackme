@@ -67,6 +67,10 @@ test("sentences keep their exact place", () => {
   for (const s of found) expect(text.slice(s.start, s.end)).toBe(s.text);
 });
 
+test("a sentence with no letters or digits is dropped", () => {
+  expect(splitSentences("Need a site ASAP!!! 🙏").map((s) => s.text)).toEqual(["Need a site ASAP!!!"]);
+});
+
 test("contacts are hidden and the length stays the same", () => {
   const text = "Mail ravi@shop.in or call +91 98765 43210 by 20 Jan, budget 15,000";
   const masked = maskContacts(text);
@@ -276,9 +280,18 @@ test("not having something is not the same as not wanting it", () => {
   expect(points[0]).toMatchObject({ label: "unclear", exclusion: false });
 });
 
-test("limits are kept", () => {
-  const { points } = only("Budget is under 20,000", { quote: "20,000", title: "Budget", decision: "budget" });
-  expect(points[0]).toMatchObject({ label: "confirmed", title: "Under 20,000", quote: { text: "under 20,000" } });
+test.each([
+  ["Budget is under 20,000", "20,000", "under 20,000"],
+  ["Budget 5000 max.", "5000", "5000 max"],
+  ["Budget is 5000 or less.", "5000", "5000 or less"],
+])("limits are kept: %s", (text, quote, expected) => {
+  const { points } = only(text, { quote, title: "Budget", decision: "budget" });
+  expect(points[0]).toMatchObject({ label: "confirmed", quote: { text: expected } });
+});
+
+test("not now is not the same as no", () => {
+  const { points } = only("Payment abhi nahi.", { quote: "Payment abhi nahi", title: "Payment", exclusion: true });
+  expect(points[0]).toMatchObject({ label: "unclear", exclusion: false });
 });
 
 test("two different deadlines are both Unclear", () => {
@@ -367,6 +380,8 @@ Also test, with points you write yourself:
 - a Confirmed exclusion "No login needed" goes to "Not included" and adds no login question
 - an Unclear blog gets "Should that be part of this project: yes, no, or later?" even when another feature is Confirmed
 - a Confirmed "website for my book shop" adds no ordering or booking questions
+- a Confirmed "online ordering" with a Confirmed exclusion "no online payment" asks only about delivery or pickup
+- no brief field is empty
 - in "Need a logo. No website.", with the logo Confirmed and the website a Confirmed exclusion, the project type is
   `general`, and no question mentions pages, hosting or who supplies the logo
 
