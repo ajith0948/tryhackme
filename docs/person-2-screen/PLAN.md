@@ -58,9 +58,6 @@ Each has a test below.
   both vague words, and "hi" keeps Review off. Until the join, every message except the first sample shows the
   bakery example
 - [ ] **Step 4: Commit** `feat: paste screen`
-- [ ] **STOP:** put it online. Ask first, then push branch `screen`, merge it into `main` (after `git pull`), push
-  `main`, and go back to branch `screen`. Person 1 has already connected the project to Vercel, so it goes live by
-  itself. Ask the user to open the live address in a private window: it must not ask for a login.
 
 ---
 
@@ -287,19 +284,14 @@ test("the questions are ready to send", () => {
 - [ ] **Step 3: Build the copy bar,** with the text box for when copying is blocked
 - [ ] **Step 4: Check it:** paste each copy into Notepad
 - [ ] **Step 5: Commit** `feat: copy`
-- [ ] **STOP:** tell the user the screen is ready. Ask to push branch `screen`. When Person 1 is ready too, type
-  `join` on Person 1's laptop.
 
 ---
 
 ## Task 7: Test the whole journey, and make it work on phones
 
-**Model:** Sonnet · **About:** 60 minutes, after the first join · **Design:** "Everyone can use it"
+**Model:** Sonnet · **About:** 60 minutes · **Design:** "Everyone can use it"
 
 **Files:** create `tests/e2e/journey.spec.ts`; fix what it finds.
-
-First catch up with the joined version (`docs/JOIN.md`, step 8). This laptop has no Gemini key, so from now on it
-always shows the quick check. That is normal: use the live link to see full reviews.
 
 Run `npx playwright install chromium` once. `npm run e2e` tests a laptop and a phone size. If port 3000 is busy, run
 `npm run dev -- -p 3100` yourself and set `SITE_URL` to `http://localhost:3100`.
@@ -313,14 +305,15 @@ Run `npx playwright install chromium` once. `npm run e2e` tests a laptop and a p
   4. At 360 pixels wide, before and after a review, the page is not wider than the screen
   5. Keyboard only: reach Review, start it, and change tabs
 - [ ] **Step 2: Run them, and fix what fails**
-- [ ] **Step 3: Try it on a real phone,** using the live link
-- [ ] **Step 4: Commit** `test: the whole journey`
+- [ ] **Step 3: Commit** `test: the whole journey`
+- [ ] **STOP:** tell the user the screen is ready. Ask to push branch `screen`. When Person 1 is ready too, type `join` on
+  Person 1's laptop.
 
 ---
 
 ## Task 8: Documents for the submission
 
-**Model:** Sonnet · **About:** 20 minutes, after the second join
+**Model:** Sonnet · **About:** 20 minutes, after the join
 
 **Files:** replace `README.md`; update `docs/SUBMISSION.md`.
 
@@ -335,10 +328,10 @@ Run `npx playwright install chromium` once. `npm run e2e` tests a laptop and a p
 
 ## Task 9: Final check
 
-**Model:** Opus · **About:** 30 minutes, after the second join
+**Model:** Opus · **About:** 30 minutes, after the join
 
 - [ ] **Step 1: Be a judge.** Open the live link at laptop and phone size. Without reading any document, complete the
-  journey with each sample and with a made-up message
+  journey with each sample and with a made-up message. Ask the user to do the same on a real phone
 - [ ] **Step 2: Go through `docs/PRODUCT.md`,** "The list that must work", and report anything that does not
 - [ ] **Step 3: Fix what stops someone finishing the journey.** Leave the rest
 - [ ] **Step 4: Commit** `fix: final screen review`
