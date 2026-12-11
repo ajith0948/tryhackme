@@ -599,7 +599,7 @@ prints every Confirmed point for a person to check, and these numbers:
 - [ ] **Step 3: Fix the worst problem, run it again, and repeat at most three times.** Add a unit test for each fix
 - [ ] **Step 4: Write the real numbers in `docs/TESTING.md`,** including anything that missed its target
 - [ ] **Step 5: Commit** `test: 20-request test set and scores`
-- [ ] **STOP:** tell the user the engine is ready. Ask to push the branch `engine`. When Person 2 is ready too, type `join`.
+- [ ] **STOP:** tell the user the engine is ready. When the screen in `../person-2-screen` is ready too, type `join` here.
 
 ---
 
