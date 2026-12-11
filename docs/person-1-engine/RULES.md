@@ -326,7 +326,8 @@ category is `deliverables` or `features`. Text is the title, plus in brackets:
 ## 13. Questions
 
 Walk the checklist in order. Settled decisions get no question, except `content` with items left over,
-and Unclear `purpose` points, which always get one each. The first 7 go in `questions`, the rest in
+Unclear `purpose` points, which always get one each, and Unclear
+`other` points, because they are unrelated to a Confirmed `other` point. The first 7 go in `questions`, the rest in
 `moreQuestions`. `{q}` is the client's words; several Unclear points for one decision join as
 `"simple" and "modern"`, or `"a", "b" and "c"`.
 

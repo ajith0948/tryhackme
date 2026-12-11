@@ -18,3 +18,5 @@ One line for each finished task.
 - Task 1: sentence splitting, contact hiding, vague words and `quickScan`, in `src/engine/`.
 - Task 2: `findQuote` and `clauseSignal`. Added a few hedge rules to RULES §5 so late hedges are caught.
 - Task 3: `checkPoints` in `check.ts` and the AI reply schema in `ai-point.ts`.
+- Review of Tasks 1 to 3: 20 problems fixed, mostly things wrongly shown as Confirmed.
+- Task 4: `buildResult` in `outputs.ts`, tables in `decisions.ts`. Both expected results match exactly.
