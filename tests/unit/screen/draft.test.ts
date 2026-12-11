@@ -55,6 +55,13 @@ describe("draftReducer: lines", () => {
     expect(field(draft, "purpose").lines[1].source).toBe("user");
   });
 
+  test("a line break typed into a line becomes a space, so copied text stays one line per item", () => {
+    const added = draftReducer(start, { type: "addLine", list: "checklist", id: "n", text: "Logo\n  and colours " });
+    expect(added.checklist.at(-1)?.text).toBe("Logo and colours");
+    const edited = draftReducer(start, { type: "editQuestion", id: "q1", text: "First\r\nsecond" });
+    expect(edited.questions[0].text).toBe("First second");
+  });
+
   test("an empty new line is not added", () => {
     expect(draftReducer(start, { type: "addLine", list: "checklist", id: "new", text: "   " })).toEqual(start);
   });

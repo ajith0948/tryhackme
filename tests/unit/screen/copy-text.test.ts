@@ -58,6 +58,12 @@ describe("checklistText", () => {
     expect(checklistText(start)).toBe("DELIVERABLES CHECKLIST\n\n[ ] Website (pages to be confirmed)");
   });
 
+  test("if the user emptied the checklist, it does not claim nothing is confirmed", () => {
+    let draft = start;
+    for (const line of start.checklist) draft = draftReducer(draft, { type: "removeLine", list: "checklist", id: line.id });
+    expect(checklistText(draft)).toBe("DELIVERABLES CHECKLIST\n\nNo items.");
+  });
+
   test("the checklist can be empty", () => {
     expect(checklistText({ ...start, checklist: [] })).toBe(
       "DELIVERABLES CHECKLIST\n\nNothing is confirmed yet, so there is nothing to list.",

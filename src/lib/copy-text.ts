@@ -18,7 +18,8 @@ function briefLine(line: DraftLine): string {
 
 export function checklistText(draft: Draft): string {
   if (draft.checklist.length === 0) {
-    return "DELIVERABLES CHECKLIST\n\nNothing is confirmed yet, so there is nothing to list.";
+    // "Nothing is confirmed" is only true of the review. If the user emptied the list, say nothing about the client.
+    return `DELIVERABLES CHECKLIST\n\n${draft.edited ? "No items." : "Nothing is confirmed yet, so there is nothing to list."}`;
   }
   const lines = draft.checklist.map((line) => `[ ] ${line.source === "user" ? `${line.text} ${ADDED_BY_US}` : line.text}`);
   return ["DELIVERABLES CHECKLIST", lines.join("\n")].join("\n\n");

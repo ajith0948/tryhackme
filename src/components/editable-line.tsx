@@ -7,6 +7,12 @@ import { Textarea } from "@/components/ui/textarea";
 import type { DraftLine } from "@/lib/draft";
 import { cn } from "@/lib/utils";
 
+/**
+ * Clicking away saves, but a moment later. If the click was on Remove or Move, the row below the editor moves up
+ * when the editor closes, and the click would miss its button. Waiting lets that click land first.
+ */
+const BLUR_SAVE_DELAY_MS = 200;
+
 interface LineEditorProps {
   initial: string;
   /** What a screen reader calls the box. */
@@ -21,6 +27,7 @@ interface LineEditorProps {
 export function LineEditor({ initial, label, onSave, onCancel, className }: LineEditorProps) {
   const [value, setValue] = useState(initial);
   const finished = useRef(false);
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function finish(by: "enter" | "blur" | "escape") {
     if (finished.current) return;
@@ -30,7 +37,8 @@ export function LineEditor({ initial, label, onSave, onCancel, className }: Line
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.nativeEvent.isComposing) return;
+    // keyCode 229 is the Enter that ends an IME composition in Safari and some phone keyboards.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       finish("enter");
@@ -48,8 +56,14 @@ export function LineEditor({ initial, label, onSave, onCancel, className }: Line
       aria-label={label}
       onChange={(event) => setValue(event.target.value)}
       onKeyDown={onKeyDown}
-      onBlur={() => finish("blur")}
-      onFocus={(event) => event.currentTarget.setSelectionRange(value.length, value.length)}
+      onBlur={() => {
+        blurTimer.current = setTimeout(() => finish("blur"), BLUR_SAVE_DELAY_MS);
+      }}
+      onFocus={(event) => {
+        if (blurTimer.current) clearTimeout(blurTimer.current);
+        blurTimer.current = null;
+        event.currentTarget.setSelectionRange(value.length, value.length);
+      }}
       className={cn("min-h-11 bg-background md:text-sm", className)}
     />
   );
@@ -57,7 +71,7 @@ export function LineEditor({ initial, label, onSave, onCancel, className }: Line
 
 interface EditableLineProps {
   line: DraftLine;
-  onSave(text: string): void;
+  onSave(text: string, by: "enter" | "blur"): void;
   onRemove(): void;
 }
 
@@ -82,7 +96,7 @@ export function EditableLine({ line, onSave, onRemove }: EditableLineProps) {
         onSave={(text, by) => {
           refocus.current = by === "enter";
           setEditing(false);
-          onSave(text);
+          onSave(text, by);
         }}
         onCancel={() => {
           refocus.current = true;

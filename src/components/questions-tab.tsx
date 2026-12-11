@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { LineEditor } from "@/components/editable-line";
 import { Button } from "@/components/ui/button";
@@ -30,8 +30,9 @@ export function QuestionsTab({ draft, dispatch }: QuestionsTabProps) {
 
   const { questions, moreQuestions } = draft;
 
-  /** When question `index` goes away: the next question, then the previous one, then the heading. */
-  function neighbours(index: number): string[] {
+  /** When a question goes away: the next question, then the previous one, then the heading. */
+  function neighbours(id: string): string[] {
+    const index = questions.findIndex((question) => question.id === id);
     const next = questions[index + 1];
     const previous = questions[index - 1];
     return [
@@ -41,21 +42,22 @@ export function QuestionsTab({ draft, dispatch }: QuestionsTabProps) {
     ];
   }
 
-  function move(index: number, by: -1 | 1) {
-    const id = questions[index].id;
+  // The handlers work on ids, not positions: an edit saved a moment late must still hit the right question.
+  function move(id: string, by: -1 | 1) {
     const wanted = by === -1 ? "up" : "down";
     focusAfter.current = [`question-${id}-${wanted}`, `question-${id}-${wanted === "up" ? "down" : "up"}`];
     dispatch({ type: "moveQuestion", id, by });
   }
 
-  function remove(index: number) {
-    focusAfter.current = neighbours(index);
-    dispatch({ type: "removeQuestion", id: questions[index].id });
+  function remove(id: string) {
+    focusAfter.current = neighbours(id);
+    dispatch({ type: "removeQuestion", id });
   }
 
-  function edit(index: number, text: string) {
-    if (text.trim() === "") focusAfter.current = neighbours(index);
-    dispatch({ type: "editQuestion", id: questions[index].id, text });
+  function edit(id: string, text: string, by: "enter" | "blur") {
+    // Focus only moves when the user pressed Enter. Clicking away must not pull focus somewhere else.
+    if (by === "enter" && text.trim() === "") focusAfter.current = neighbours(id);
+    dispatch({ type: "editQuestion", id, text });
   }
 
   return (
@@ -80,18 +82,22 @@ export function QuestionsTab({ draft, dispatch }: QuestionsTabProps) {
               number={index + 1}
               isFirst={index === 0}
               isLast={index === questions.length - 1}
-              onEdit={(text) => edit(index, text)}
-              onMove={(by) => move(index, by)}
-              onRemove={() => remove(index)}
+              onEdit={(text, by) => edit(question.id, text, by)}
+              onMove={(by) => move(question.id, by)}
+              onRemove={() => remove(question.id)}
             />
           ))}
         </ol>
       )}
 
       {moreQuestions.length > 0 && (
-        <details className="rounded-lg bg-panel">
-          <summary className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-2 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <details className="group rounded-lg bg-panel">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
             More questions ({moreQuestions.length})
+            <ChevronDown
+              aria-hidden="true"
+              className="size-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            />
           </summary>
           <ul role="list" className="space-y-2 px-3 pb-3">
             {moreQuestions.map((question) => (
@@ -124,7 +130,7 @@ interface QuestionRowProps {
   number: number;
   isFirst: boolean;
   isLast: boolean;
-  onEdit(text: string): void;
+  onEdit(text: string, by: "enter" | "blur"): void;
   onMove(by: -1 | 1): void;
   onRemove(): void;
 }
@@ -157,7 +163,7 @@ function QuestionRow({ question, number, isFirst, isLast, onEdit, onMove, onRemo
               onSave={(text, by) => {
                 refocus.current = by === "enter";
                 setEditing(false);
-                onEdit(text);
+                onEdit(text, by);
               }}
               onCancel={() => {
                 refocus.current = true;

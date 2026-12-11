@@ -32,7 +32,9 @@ export function BriefTab({ draft, dispatch }: BriefTabProps) {
           Deliverables checklist
         </h3>
         {draft.checklist.length === 0 && (
-          <p className="text-muted-foreground">Nothing is confirmed yet, so there is nothing to list.</p>
+          <p className="text-muted-foreground">
+            {draft.edited ? "No items." : "Nothing is confirmed yet, so there is nothing to list."}
+          </p>
         )}
         <LineGroup list="checklist" heading="Deliverables checklist" lines={draft.checklist} dispatch={dispatch} />
       </section>
@@ -61,9 +63,9 @@ function LineGroup({ list, heading, lines, dispatch }: LineGroupProps) {
             <li key={line.id}>
               <EditableLine
                 line={line}
-                onSave={(text) => {
+                onSave={(text, by) => {
                   dispatch({ type: "editLine", list, id: line.id, text });
-                  if (text.trim() === "") focusLater(addId);
+                  if (by === "enter" && text.trim() === "") focusLater(addId);
                 }}
                 onRemove={() => {
                   dispatch({ type: "removeLine", list, id: line.id });

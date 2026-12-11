@@ -21,13 +21,22 @@ const COPIED_FOR_MS = 2000;
 /** The three copy buttons, visible on every tab. */
 export function CopyBar({ draft }: { draft: Draft }) {
   const [copied, setCopied] = useState<Kind | null>(null);
-  const [blocked, setBlocked] = useState<{ label: string; text: string } | null>(null);
+  const [blocked, setBlocked] = useState<{ kind: Kind; label: string; text: string } | null>(null);
 
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(null), COPIED_FOR_MS);
     return () => clearTimeout(timer);
   }, [copied]);
+
+  /** Close the "blocked" box and put keyboard focus back on the button that opened it. */
+  function closeBlocked() {
+    if (blocked) {
+      const id = `copy-${blocked.kind}`;
+      requestAnimationFrame(() => document.getElementById(id)?.focus());
+    }
+    setBlocked(null);
+  }
 
   async function copy(kind: Kind, label: string, text: string) {
     try {
@@ -38,7 +47,7 @@ export function CopyBar({ draft }: { draft: Draft }) {
     } catch {
       // The browser said no (or has no clipboard). Show the text so it can be selected by hand.
       setCopied(null);
-      setBlocked({ label, text });
+      setBlocked({ kind, label, text });
     }
   }
 
@@ -51,6 +60,7 @@ export function CopyBar({ draft }: { draft: Draft }) {
           return (
             <Button
               key={kind}
+              id={`copy-${kind}`}
               type="button"
               variant={kind === "questions" ? "default" : "outline"}
               disabled={text === ""}
@@ -73,9 +83,10 @@ export function CopyBar({ draft }: { draft: Draft }) {
             value={blocked.text}
             aria-label={`${blocked.label}: text to copy`}
             onFocus={(event) => event.currentTarget.select()}
+            onKeyDown={(event) => event.key === "Escape" && closeBlocked()}
             className="max-h-64 min-h-32 bg-background md:text-sm"
           />
-          <Button type="button" variant="outline" onClick={() => setBlocked(null)} className="h-11 px-4">
+          <Button type="button" variant="outline" onClick={closeBlocked} className="h-11 px-4">
             Close
           </Button>
         </div>

@@ -71,6 +71,11 @@
   --radius: 0.625rem;
 }
 
+/* Text is never below 14px, and sonner's own toast text is 13px. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  font-size: 14px;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

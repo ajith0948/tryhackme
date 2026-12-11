@@ -140,13 +140,13 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
 
         <Tabs value={tab} onValueChange={(value) => setTab(value as TabId)} className="min-w-0 lg:col-start-2 lg:row-start-2">
           <TabsList activateOnFocus className="h-auto w-full group-data-horizontal/tabs:h-auto">
-            <TabsTrigger value="review" className="h-11 text-sm">
+            <TabsTrigger value="review" className="h-11 text-sm text-muted-foreground">
               Review
             </TabsTrigger>
-            <TabsTrigger value="brief" className="h-11 text-sm">
+            <TabsTrigger value="brief" className="h-11 text-sm text-muted-foreground">
               Brief &amp; checklist
             </TabsTrigger>
-            <TabsTrigger value="questions" className="h-11 text-sm">
+            <TabsTrigger value="questions" className="h-11 text-sm text-muted-foreground">
               Questions
             </TabsTrigger>
           </TabsList>

@@ -57,11 +57,16 @@ export function createDraft(result: ReviewResult): Draft {
   };
 }
 
+/** Trims the ends and turns line breaks into spaces, so every line and question stays one line when copied. */
+function clean(text: string): string {
+  return text.replace(/\s*\n\s*/g, " ").trim();
+}
+
 /** Never changes the draft it is given. An action that changes nothing returns the same draft. */
 export function draftReducer(draft: Draft, action: DraftAction): Draft {
   switch (action.type) {
     case "editLine": {
-      const text = action.text.trim();
+      const text = clean(action.text);
       return changeLines(draft, action.list, (lines) => {
         const at = lines.findIndex((line) => line.id === action.id);
         if (at < 0) return null;
@@ -71,7 +76,7 @@ export function draftReducer(draft: Draft, action: DraftAction): Draft {
       });
     }
     case "addLine": {
-      const text = action.text.trim();
+      const text = clean(action.text);
       return changeLines(draft, action.list, (lines) => {
         if (text === "" || lines.some((line) => line.id === action.id)) return null;
         return [...lines, { id: action.id, text, source: "user", quote: null }];
@@ -82,7 +87,7 @@ export function draftReducer(draft: Draft, action: DraftAction): Draft {
         lines.some((line) => line.id === action.id) ? lines.filter((line) => line.id !== action.id) : null,
       );
     case "editQuestion": {
-      const text = action.text.trim();
+      const text = clean(action.text);
       return changeQuestions(draft, (questions) => {
         const at = questions.findIndex((q) => q.id === action.id);
         if (at < 0) return null;

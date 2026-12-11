@@ -6,7 +6,7 @@
 - [x] Task 4: Edit the brief and checklist (Sonnet)
 - [x] Task 5: Questions (Sonnet)
 - [x] Task 6: Copy (Sonnet)
-- [ ] Task 7: Test the whole journey, and make it work on phones (Sonnet)
+- [x] Task 7: Test the whole journey, and make it work on phones (Sonnet)
 - [ ] **Join**, Saturday 2 PM at the latest
 - [ ] Task 8: Documents for the submission (Sonnet)
 - [ ] Task 9: Final check (Opus)
@@ -28,3 +28,9 @@ One line for each finished task.
   will be lost." only when something was edited (the quick-mode Try again asks the same).
 - Task 6: `copy-text.ts` (10 tests) and the copy bar on every tab, with a "Copying is blocked" text box as the
   fallback. The copied text was read back from the clipboard and matches SCREEN.md.
+- Task 7: 8 Playwright journey tests, run at laptop and phone size (16 runs), with a fake `/api/review` each. A second
+  independent review found 9 real problems (a click lost when an editor was open, focus lost after closing the
+  blocked-copy box, line breaks in copied text, a 13px toast, a wrong "Nothing is confirmed" after emptying the
+  checklist, tab contrast, and more). All fixed.
+- Port 3000 was busy on this laptop, so the screen was tested on port 3100:
+  `SITE_URL=http://localhost:3100 npx playwright test`.
