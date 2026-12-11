@@ -2,7 +2,7 @@
 
 - [x] Task 1: Paste screen (Sonnet)
 - [x] Task 2: Send it for review (Sonnet)
-- [ ] Task 3: Show the review (Sonnet)
+- [x] Task 3: Show the review (Sonnet)
 - [ ] Task 4: Edit the brief and checklist (Sonnet)
 - [ ] Task 5: Questions (Sonnet)
 - [ ] Task 6: Copy (Sonnet)
@@ -19,3 +19,5 @@ One line for each finished task.
   `@custom-variant` line stays, so the phone's dark mode cannot leak in).
 - Task 2: `requestReview` (45-second limit, never throws, server messages shown word for word, 8 tests), the working
   view, the failed state (text kept, Try again) and the banner.
+- Task 3: highlights (`buildSegments`, 14 tests), summary chips, receipt, Review tab, and clicking both ways between
+  the message and the points. Checked with the bakery sample at 1280 and 360 pixels.

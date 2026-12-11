@@ -1,7 +1,14 @@
 "use client";
 
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MessagePanel } from "@/components/message-panel";
+import { ReceiptLine } from "@/components/receipt-line";
+import { ReviewTab } from "@/components/review-tab";
+import { SummaryLine } from "@/components/summary-line";
 import { Button } from "@/components/ui/button";
-import type { ReviewResult } from "@/contract";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { Point, ReviewResult } from "@/contract";
+import { buildSegments } from "@/lib/highlight";
 
 interface ResultViewProps {
   result: ReviewResult;
@@ -9,7 +16,65 @@ interface ResultViewProps {
   onRetry(): void;
 }
 
+type TabId = "review";
+type Flash = { kind: "point" | "highlight"; id: string };
+type Jump = { elementId: string; block: ScrollLogicalPosition };
+
+const FLASH_MS = 1600;
+
 export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
+  const [tab, setTab] = useState<TabId>("review");
+  const [expanded, setExpanded] = useState(false);
+  const [flash, setFlash] = useState<Flash | null>(null);
+  const [jump, setJump] = useState<Jump | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  const segments = useMemo(() => buildSegments(result.original, result.points), [result.original, result.points]);
+  const highlightedIds = useMemo(
+    () => new Set(segments.flatMap((segment) => (segment.point ? [segment.point.id] : []))),
+    [segments],
+  );
+
+  // A new result is announced by moving focus to its heading.
+  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+
+  // Hidden tabs are not on the page, so after a jump we wait for the target to appear before scrolling to it.
+  useEffect(() => {
+    if (!jump) return;
+    let frame = 0;
+    let tries = 0;
+    const attempt = () => {
+      const target = document.getElementById(jump.elementId);
+      if (target) {
+        const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        target.scrollIntoView({ block: jump.block, behavior: calm ? "auto" : "smooth" });
+        target.focus({ preventScroll: true });
+      } else if (tries++ < 30) {
+        frame = requestAnimationFrame(attempt);
+      }
+    };
+    attempt();
+    return () => cancelAnimationFrame(frame);
+  }, [jump]);
+
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [flash]);
+
+  function showPoint(point: Point) {
+    setTab("review");
+    setFlash({ kind: "point", id: point.id });
+    setJump({ elementId: `point-${point.id}`, block: "center" });
+  }
+
+  function showHighlight(point: Point) {
+    setExpanded(true);
+    setFlash({ kind: "highlight", id: point.id });
+    setJump({ elementId: `highlight-${point.id}`, block: "nearest" });
+  }
+
   const { confirmed, unclear, missing } = result.summary;
 
   return (
@@ -24,12 +89,44 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
           )}
         </div>
       )}
-      <p aria-live="polite">
-        Confirmed {confirmed} · Unclear {unclear} · Missing {missing}
-      </p>
-      <Button type="button" variant="outline" onClick={onStartAgain} className="h-11 px-4">
-        Start again
-      </Button>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8">
+        <h1 ref={heading} tabIndex={-1} className="sr-only">
+          Review finished. {confirmed} confirmed, {unclear} unclear, {missing} missing.
+        </h1>
+
+        <div className="space-y-3 lg:col-start-2 lg:row-start-1">
+          <SummaryLine summary={result.summary} />
+          <ReceiptLine receipt={result.receipt} />
+        </div>
+
+        <MessagePanel
+          original={result.original}
+          segments={segments}
+          expanded={expanded}
+          flashPointId={flash?.kind === "highlight" ? flash.id : null}
+          onToggleExpanded={() => setExpanded(!expanded)}
+          onHighlightClick={showPoint}
+          onStartAgain={onStartAgain}
+          className="lg:sticky lg:top-4 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100vh-2rem)] lg:self-start"
+        />
+
+        <Tabs value={tab} onValueChange={(value) => setTab(value as TabId)} className="min-w-0 lg:col-start-2 lg:row-start-2">
+          <TabsList activateOnFocus className="h-11 w-full group-data-horizontal/tabs:h-11">
+            <TabsTrigger value="review" className="text-sm">
+              Review
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="review">
+            <ReviewTab
+              points={result.points}
+              highlightedIds={highlightedIds}
+              flashPointId={flash?.kind === "point" ? flash.id : null}
+              onQuoteClick={showHighlight}
+            />
+          </TabsContent>
+        </Tabs>
+      </div>
     </div>
   );
 }
