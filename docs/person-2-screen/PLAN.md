@@ -306,8 +306,7 @@ Run `npx playwright install chromium` once. `npm run e2e` tests a laptop and a p
   5. Keyboard only: reach Review, start it, and change tabs
 - [ ] **Step 2: Run them, and fix what fails**
 - [ ] **Step 3: Commit** `test: the whole journey`
-- [ ] **STOP:** tell the user the screen is ready. Ask to push branch `screen`. When Person 1 is ready too, type `join` on
-  Person 1's laptop.
+- [ ] **STOP:** tell the user the screen is ready, and to open the `person-1-engine` folder and type `join` there.
 
 ---
 
