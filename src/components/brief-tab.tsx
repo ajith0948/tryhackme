@@ -1,5 +1,6 @@
 "use client";
 
+import { Circle, CircleCheck, CircleDashed, FileText, ListChecks } from "lucide-react";
 import { AddLine, EditableLine } from "@/components/editable-line";
 import { newId, type Draft, type DraftAction, type DraftLine, type DraftList } from "@/lib/draft";
 
@@ -15,28 +16,54 @@ function focusLater(id: string) {
 
 export function BriefTab({ draft, dispatch }: BriefTabProps) {
   return (
-    <div className="space-y-8 pt-2">
-      <p className="text-sm text-muted-foreground">Click any line to edit it. Enter saves, Escape cancels.</p>
+    <div className="space-y-6 pt-2">
+      <p className="text-sm leading-6 text-muted-foreground">
+        A draft built only from what the client said. Click any line to edit it.
+      </p>
 
-      <section aria-labelledby="brief-title" className="space-y-5">
-        <h3 id="brief-title" className="text-lg font-semibold text-navy">
-          Project brief
-        </h3>
-        {draft.brief.map((field) => (
-          <LineGroup key={field.id} list={field.id} heading={field.heading} lines={field.lines} dispatch={dispatch} />
-        ))}
+      <section
+        aria-labelledby="brief-title"
+        className="animate-fade-up overflow-hidden rounded-2xl border bg-card shadow-panel motion-reduce:animate-none"
+      >
+        <div className="flex items-center gap-2.5 border-b bg-brand-soft/60 px-4 py-3 sm:px-5">
+          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-brand shadow-sm">
+            <FileText className="size-4" />
+          </span>
+          <h3 id="brief-title" className="text-base font-semibold text-ink">
+            Project brief
+          </h3>
+        </div>
+        <div className="divide-y divide-border/70">
+          {draft.brief.map((field) => (
+            <LineGroup key={field.id} list={field.id} heading={field.heading} lines={field.lines} dispatch={dispatch} />
+          ))}
+        </div>
       </section>
 
-      <section aria-labelledby="checklist-title" className="space-y-3">
-        <h3 id="checklist-title" className="text-lg font-semibold text-navy">
-          Deliverables checklist
-        </h3>
-        {draft.checklist.length === 0 && (
-          <p className="text-muted-foreground">
-            {draft.edited ? "No items." : "Nothing is confirmed yet, so there is nothing to list."}
-          </p>
-        )}
-        <LineGroup list="checklist" heading="Deliverables checklist" lines={draft.checklist} dispatch={dispatch} />
+      <section
+        aria-labelledby="checklist-title"
+        className="animate-fade-up overflow-hidden rounded-2xl border bg-card shadow-panel motion-reduce:animate-none"
+        style={{ animationDelay: "120ms" }}
+      >
+        <div className="flex items-center gap-2.5 border-b bg-confirmed-bg/60 px-4 py-3 sm:px-5">
+          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-confirmed shadow-sm">
+            <ListChecks className="size-4" />
+          </span>
+          <h3 id="checklist-title" className="text-base font-semibold text-ink">
+            Deliverables checklist
+          </h3>
+        </div>
+        <div>
+          {draft.checklist.length === 0 && (
+            <p className="flex items-center gap-2.5 px-4 pt-4 text-sm leading-6 text-muted-foreground sm:px-5">
+              <CircleDashed aria-hidden="true" className="size-5 shrink-0 text-[#64738a]" />
+              <span className="min-w-0 break-words">
+                {draft.edited ? "No items." : "Nothing is confirmed yet, so there is nothing to list."}
+              </span>
+            </p>
+          )}
+          <LineGroup list="checklist" heading="Deliverables checklist" lines={draft.checklist} dispatch={dispatch} />
+        </div>
       </section>
     </div>
   );
@@ -55,23 +82,38 @@ function LineGroup({ list, heading, lines, dispatch }: LineGroupProps) {
   const isChecklist = list === "checklist";
 
   return (
-    <div className="space-y-1">
-      {!isChecklist && <h4 className="font-semibold">{heading}</h4>}
+    <div className="space-y-1.5 px-2.5 py-4 sm:px-3.5">
+      {!isChecklist && (
+        <h4 className="px-2.5 text-sm font-bold tracking-wider text-[#5d6c82] uppercase">{heading}</h4>
+      )}
       {lines.length > 0 && (
-        <ul className="space-y-1">
-          {lines.map((line) => (
-            <li key={line.id}>
-              <EditableLine
-                line={line}
-                onSave={(text, by) => {
-                  dispatch({ type: "editLine", list, id: line.id, text });
-                  if (by === "enter" && text.trim() === "") focusLater(addId);
-                }}
-                onRemove={() => {
-                  dispatch({ type: "removeLine", list, id: line.id });
-                  focusLater(addId);
-                }}
-              />
+        <ul className="space-y-0.5">
+          {lines.map((line, index) => (
+            <li
+              key={line.id}
+              className="flex animate-fade-up items-start gap-0.5 motion-reduce:animate-none"
+              style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
+            >
+              {isChecklist && (
+                line.source === "client" ? (
+                  <CircleCheck aria-hidden="true" className="mt-3 ml-2 size-5 shrink-0 text-confirmed sm:mt-2.5" />
+                ) : (
+                  <Circle aria-hidden="true" className="mt-3 ml-2 size-5 shrink-0 text-[#64738a] sm:mt-2.5" />
+                )
+              )}
+              <div className="min-w-0 flex-1">
+                <EditableLine
+                  line={line}
+                  onSave={(text, by) => {
+                    dispatch({ type: "editLine", list, id: line.id, text });
+                    if (by === "enter" && text.trim() === "") focusLater(addId);
+                  }}
+                  onRemove={() => {
+                    dispatch({ type: "removeLine", list, id: line.id });
+                    focusLater(addId);
+                  }}
+                />
+              </div>
             </li>
           ))}
         </ul>

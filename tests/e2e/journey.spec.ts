@@ -20,12 +20,70 @@ async function reviewBakery(page: Page) {
 
 const overflowPx = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
+/** The main menu: the sidebar on a laptop, the row under the logo on a phone. Only one is visible at a time. */
+const menu = (page: Page) => page.getByRole("navigation", { name: "Main" });
+
+test("the app shows one visible h1 and exactly one visible Main menu", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("A little clarity goes a long way.");
+  await expect(menu(page)).toHaveCount(1);
+  await expect(page.locator('nav[aria-label="Main"]')).toHaveCount(2);
+});
+
+test("the menu switches between the three pages and the typed message is still there", async ({ page }) => {
+  await page.goto("/");
+  const box = page.getByRole("textbox", { name: "Your client's message" });
+  await box.fill("Hi, I need a website for my shop. Make it modern.");
+
+  await menu(page).getByRole("button", { name: "How it works" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(box).toBeHidden();
+  await expect(menu(page).getByRole("button", { name: "How it works" })).toHaveAttribute("aria-current", "page");
+
+  await menu(page).getByRole("button", { name: /^About/ }).click();
+  await expect(box).toBeHidden();
+  await expect(menu(page).getByRole("button", { name: /^About/ })).toHaveAttribute("aria-current", "page");
+  expect(await overflowPx(page)).toBeLessThanOrEqual(0);
+
+  await menu(page).getByRole("button", { name: /^(Review a message|Workspace)$/ }).click();
+  await expect(box).toBeVisible();
+  await expect(box).toHaveValue("Hi, I need a website for my shop. Make it modern.");
+  await expect(menu(page).getByRole("button", { name: /^(Review a message|Workspace)$/ })).toHaveAttribute("aria-current", "page");
+});
+
+test("a sample fills the box, Review is clickable, and the results show a message card and a results card", async ({ page }) => {
+  await answerWith(page, EXPECTED_BAKERY);
+  await page.goto("/");
+  const review = page.getByRole("button", { name: "Review", exact: true });
+  await expect(review).toBeDisabled();
+
+  await page.getByRole("button", { name: "Bakery chat message" }).click();
+  await expect(page.getByRole("textbox", { name: "Your client's message" })).toHaveValue(SAMPLES[1].text);
+  await expect(review).toBeEnabled();
+  await review.click();
+
+  const message = page.getByRole("region", { name: "Your client's message" });
+  const results = page.getByRole("region", { name: "Your project review" });
+  await expect(message).toBeVisible();
+  await expect(results).toBeVisible();
+  await expect(message.getByRole("button", { name: "Start again", exact: true })).toBeVisible();
+  await expect(results.getByRole("tab", { name: "Review", exact: true })).toBeVisible();
+  await expect(results.getByRole("region", { name: "Confirmed" })).toBeVisible();
+
+  // On a wide screen the two cards sit side by side; on a phone the message comes first.
+  const a = await message.boundingBox();
+  const b = await results.boundingBox();
+  if ((page.viewportSize()?.width ?? 0) >= 1024) expect(b!.x).toBeGreaterThan(a!.x + a!.width - 1);
+  else expect(b!.y).toBeGreaterThan(a!.y);
+});
+
 test("the whole journey: paste, review, edit, copy", async ({ page }) => {
   await reviewBakery(page);
 
   const confirmed = page.getByRole("region", { name: "Confirmed" });
   await expect(confirmed.getByText("Online ordering", { exact: true })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Summary" })).toContainText("Confirmed 4");
+  await expect(page.getByRole("list", { name: "Summary" })).toHaveAccessibleName("Summary: 4 confirmed, 4 unclear, 6 missing");
 
   await page.getByRole("tab", { name: "Brief & checklist" }).click();
   await page.getByRole("button", { name: "Edit line: Online ordering", exact: true }).click();
@@ -102,7 +160,11 @@ test("keyboard only: reach Review, start it, change tabs", async ({ page }) => {
   await answerWith(page, EXPECTED_VAGUE);
   await page.goto("/");
 
-  await page.keyboard.press("Tab");
+  // The menu comes first in the page, so Tab past it to reach the message box.
+  for (let i = 0; i < 10; i++) {
+    if ((await page.evaluate(() => document.activeElement?.tagName)) === "TEXTAREA") break;
+    await page.keyboard.press("Tab");
+  }
   await expect(page.getByRole("textbox", { name: "Your client's message" })).toBeFocused();
   await page.keyboard.type(SAMPLES[0].text);
   await page.keyboard.press("Tab");

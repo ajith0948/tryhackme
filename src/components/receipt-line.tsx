@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ShieldCheck } from "lucide-react";
 import { useId, useState } from "react";
 import type { Receipt, Rejection } from "@/contract";
 import { cn } from "@/lib/utils";
@@ -14,27 +14,31 @@ export function ReceiptLine({ receipt }: { receipt: Receipt | null }) {
   const nothingWrong = receipt.rejected.length === 0 && receipt.downgraded.length === 0;
 
   return (
-    <div className="rounded-lg bg-panel text-sm">
+    <div className="animate-fade-up rounded-xl border bg-panel/60 text-sm transition-colors [animation-delay:200ms] hover:bg-panel">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={detailsId}
         onClick={() => setOpen(!open)}
-        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left outline-none focus-visible:ring-4 focus-visible:ring-brand/30"
       >
-        <span>
+        <ShieldCheck aria-hidden="true" className="size-5 shrink-0 text-confirmed" />
+        <span className="min-w-0 flex-1 break-words text-ink">
           Checked by code: AI proposed {receipt.proposed} · {receipt.verified} verified · {receipt.rejected.length}{" "}
           rejected
         </span>
-        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+        <ChevronDown
+          aria-hidden="true"
+          className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-300 motion-reduce:transition-none", open && "rotate-180")}
+        />
       </button>
       {open && (
-        <div id={detailsId} className="space-y-2 px-3 pb-3 break-words">
+        <div id={detailsId} className="animate-fade-in space-y-3 border-t px-3.5 py-3 break-words">
           {nothingWrong && <p>Every point the AI proposed is in the client&apos;s own words.</p>}
           {receipt.rejected.length > 0 && (
             <ul className="space-y-2">
               {receipt.rejected.map((claim, index) => (
-                <li key={index}>
+                <li key={index} className="rounded-lg bg-card px-3 py-2">
                   <span className="sr-only">Rejected: </span>
                   <ClaimText claim={claim} struck />
                   <span className="block text-muted-foreground">{claim.reason}</span>
@@ -45,7 +49,7 @@ export function ReceiptLine({ receipt }: { receipt: Receipt | null }) {
           {receipt.downgraded.length > 0 && (
             <ul className="space-y-2">
               {receipt.downgraded.map((claim, index) => (
-                <li key={index}>
+                <li key={index} className="rounded-lg bg-card px-3 py-2">
                   <span className="font-medium text-unclear">Moved to Unclear: </span>
                   <ClaimText claim={claim} />
                   <span className="block text-muted-foreground">{claim.reason}</span>

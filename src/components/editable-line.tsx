@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { Pencil, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -64,7 +64,10 @@ export function LineEditor({ initial, label, onSave, onCancel, className }: Line
         blurTimer.current = null;
         event.currentTarget.setSelectionRange(value.length, value.length);
       }}
-      className={cn("min-h-11 bg-background md:text-sm", className)}
+      className={cn(
+        "min-h-11 rounded-xl border-input bg-white px-3 py-2.5 text-base leading-6 text-ink shadow-sm focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/15 md:text-base",
+        className,
+      )}
     />
   );
 }
@@ -107,7 +110,7 @@ export function EditableLine({ line, onSave, onRemove }: EditableLineProps) {
   }
 
   return (
-    <div className="flex items-start gap-1">
+    <div className="group/line flex items-start gap-1">
       <div className="min-w-0 flex-1">
         <button
           ref={button}
@@ -115,18 +118,26 @@ export function EditableLine({ line, onSave, onRemove }: EditableLineProps) {
           onClick={() => setEditing(true)}
           aria-label={`Edit line: ${line.text}`}
           className={cn(
-            "min-h-11 w-full rounded-md px-2 py-2 text-left break-words outline-none hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:py-1",
+            "group/edit flex min-h-11 w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left text-base leading-6 break-words text-ink outline-none transition-colors hover:bg-panel focus-visible:bg-panel focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:py-1.5",
             line.source === "tbc" && "text-missing",
             line.source === "none" && "text-muted-foreground",
           )}
         >
-          {line.text}
+          <span className="min-w-0 flex-1">{line.text}</span>
+          <Pencil
+            aria-hidden="true"
+            className="mt-1 size-3.5 shrink-0 text-brand opacity-60 transition-opacity group-hover/edit:opacity-100 group-focus-visible/edit:opacity-100 sm:opacity-40 sm:group-hover/edit:opacity-90 sm:group-focus-visible/edit:opacity-90"
+          />
         </button>
         {line.source === "user" && (
-          <span className="ml-2 inline-block rounded-full bg-missing-bg px-2 py-0.5 text-sm text-missing">added by you</span>
+          <span className="mt-0.5 ml-2.5 inline-block animate-pop rounded-full bg-brand-soft px-2.5 py-0.5 text-sm font-medium text-primary motion-reduce:animate-none">
+            added by you
+          </span>
         )}
         {line.source === "client" && line.quote !== null && (
-          <span className="block px-2 text-sm break-words text-muted-foreground">Client wrote: “{line.quote}”</span>
+          <span className="mx-2.5 mt-1 block border-l-2 border-brand/30 pl-3 text-sm leading-5 break-words text-muted-foreground italic">
+            Client wrote: “{line.quote}”
+          </span>
         )}
       </div>
       <Button
@@ -134,7 +145,7 @@ export function EditableLine({ line, onSave, onRemove }: EditableLineProps) {
         variant="ghost"
         aria-label={`Remove line: ${line.text}`}
         onClick={onRemove}
-        className="size-11 shrink-0 sm:size-8"
+        className="size-11 shrink-0 rounded-xl text-muted-foreground transition-opacity hover:bg-panel hover:text-destructive focus-visible:opacity-100 sm:size-9 pointer-fine:sm:opacity-0 pointer-fine:sm:group-focus-within/line:enabled:opacity-100 pointer-fine:sm:group-hover/line:enabled:opacity-100"
       >
         <X aria-hidden="true" />
       </Button>
@@ -189,7 +200,7 @@ export function AddLine({ id, label, onAdd }: AddLineProps) {
       variant="ghost"
       aria-label={label}
       onClick={() => setOpen(true)}
-      className="h-11 gap-1 px-2 text-sm sm:h-8"
+      className="h-11 gap-1.5 rounded-xl px-3 text-sm font-medium text-primary transition-transform hover:-translate-y-0.5 hover:bg-brand-soft hover:text-primary focus-visible:ring-4 focus-visible:ring-brand/20 motion-reduce:transform-none sm:h-9"
     >
       <Plus aria-hidden="true" />
       Add line

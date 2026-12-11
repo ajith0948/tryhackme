@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronDown, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, CircleDashed, Pencil, Plus, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { LineEditor } from "@/components/editable-line";
 import { Button } from "@/components/ui/button";
@@ -61,18 +61,16 @@ export function QuestionsTab({ draft, dispatch }: QuestionsTabProps) {
   }
 
   return (
-    <div className="space-y-6 pt-2">
-      <div className="space-y-1">
-        <h3 id="questions-title" tabIndex={-1} className="text-lg font-semibold text-navy outline-none">
-          Questions for your client
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          Ask these before you start. You can edit, reorder or remove any of them.
-        </p>
-      </div>
+    <div className="space-y-5 pt-2">
+      <h3 id="questions-title" tabIndex={-1} className="text-lg font-semibold text-ink outline-none">
+        Questions for your client
+      </h3>
 
       {questions.length === 0 ? (
-        <p className="text-muted-foreground">No questions left.</p>
+        <p className="flex items-center gap-2.5 rounded-2xl border border-dashed bg-card px-4 py-4 text-sm leading-6 text-muted-foreground">
+          <CircleDashed aria-hidden="true" className="size-5 shrink-0 text-[#64738a]" />
+          No questions left.
+        </p>
       ) : (
         <ol role="list" className="space-y-2">
           {questions.map((question, index) => (
@@ -90,28 +88,35 @@ export function QuestionsTab({ draft, dispatch }: QuestionsTabProps) {
         </ol>
       )}
 
+      <p className="flex items-start gap-2.5 rounded-2xl bg-brand-soft px-4 py-3 text-sm leading-6 text-[#2c4a85]">
+        <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
+        <span className="min-w-0 break-words">
+          Ask these before you start. You can edit, reorder or remove any of them.
+        </span>
+      </p>
+
       {moreQuestions.length > 0 && (
-        <details className="group rounded-lg bg-panel">
-          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <details className="group rounded-2xl border bg-panel">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-2xl px-4 py-2 font-medium text-ink outline-none transition-colors hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring">
             More questions ({moreQuestions.length})
             <ChevronDown
               aria-hidden="true"
-              className="size-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+              className="size-4 shrink-0 text-brand transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
             />
           </summary>
-          <ul role="list" className="space-y-2 px-3 pb-3">
+          <ul role="list" className="space-y-2 px-3 pb-3 sm:px-4">
             {moreQuestions.map((question) => (
-              <li key={question.id} className="flex items-start gap-2">
-                <p className="min-w-0 flex-1 py-2 break-words">{question.text}</p>
+              <li key={question.id} className="flex items-start gap-2 rounded-xl bg-card px-3 py-1 shadow-sm">
+                <p className="min-w-0 flex-1 py-2.5 text-[15px] leading-6 break-words">{question.text}</p>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   aria-label={`Add to your questions: ${question.text}`}
                   onClick={() => {
                     focusAfter.current = [`question-${question.id}-text`];
                     dispatch({ type: "useQuestion", id: question.id });
                   }}
-                  className="h-11 shrink-0 gap-1 px-3 sm:h-8"
+                  className="mt-0.5 h-11 shrink-0 gap-1 rounded-xl bg-brand-soft px-3 text-primary transition-transform hover:-translate-y-0.5 hover:bg-brand-soft focus-visible:ring-4 focus-visible:ring-brand/20 motion-reduce:transform-none sm:h-9"
                 >
                   <Plus aria-hidden="true" />
                   Add
@@ -147,13 +152,20 @@ function QuestionRow({ question, number, isFirst, isLast, onEdit, onMove, onRemo
     }
   }, [editing]);
 
-  const iconButton = "size-11 shrink-0 sm:size-8";
+  const iconButton =
+    "size-11 shrink-0 rounded-xl text-muted-foreground hover:bg-panel focus-visible:opacity-100 sm:size-9 pointer-fine:sm:opacity-0 pointer-fine:sm:group-focus-within/row:enabled:opacity-100 pointer-fine:sm:group-hover/row:enabled:opacity-100";
 
   return (
-    <li className="flex flex-col gap-1 sm:flex-row sm:items-start">
+    <li
+      className="group/row flex animate-fade-up flex-col gap-1 rounded-2xl border bg-card px-2 py-2 shadow-sm transition-all hover:-translate-y-0.5 hover:bg-white hover:shadow-panel motion-reduce:animate-none motion-reduce:transition-none motion-reduce:hover:transform-none sm:flex-row sm:items-start sm:px-3"
+      style={{ animationDelay: `${Math.min(number - 1, 8) * 60}ms` }}
+    >
       <div className="flex min-w-0 flex-1 items-start gap-1">
-        <span aria-hidden="true" className="w-7 shrink-0 py-2 text-right font-semibold text-navy sm:py-1">
-          {number}.
+        <span
+          aria-hidden="true"
+          className="w-9 shrink-0 py-1.5 pl-1 text-2xl leading-8 font-bold tracking-tight text-brand tabular-nums"
+        >
+          {String(number).padStart(2, "0")}
         </span>
         <div className="min-w-0 flex-1">
           {editing ? (
@@ -177,9 +189,10 @@ function QuestionRow({ question, number, isFirst, isLast, onEdit, onMove, onRemo
               type="button"
               onClick={() => setEditing(true)}
               aria-label={`Edit question ${number}: ${question.text}`}
-              className="min-h-11 w-full rounded-md px-2 py-2 text-left break-words outline-none hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:py-1"
+              className="flex min-h-11 w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left text-[15px] leading-6 break-words text-ink outline-none transition-colors hover:bg-panel focus-visible:bg-panel focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:py-1.5 sm:text-base"
             >
-              {question.text}
+              <span className="min-w-0 flex-1">{question.text}</span>
+              <Pencil aria-hidden="true" className="mt-1 size-3.5 shrink-0 text-brand opacity-60 sm:opacity-40 sm:group-hover/row:opacity-90" />
             </button>
           )}
         </div>
@@ -192,7 +205,7 @@ function QuestionRow({ question, number, isFirst, isLast, onEdit, onMove, onRemo
           disabled={isFirst}
           aria-label={`Move question ${number} up`}
           onClick={() => onMove(-1)}
-          className={iconButton}
+          className={`${iconButton} hover:text-primary`}
         >
           <ArrowUp aria-hidden="true" />
         </Button>
@@ -203,7 +216,7 @@ function QuestionRow({ question, number, isFirst, isLast, onEdit, onMove, onRemo
           disabled={isLast}
           aria-label={`Move question ${number} down`}
           onClick={() => onMove(1)}
-          className={iconButton}
+          className={`${iconButton} hover:text-primary`}
         >
           <ArrowDown aria-hidden="true" />
         </Button>
@@ -212,7 +225,7 @@ function QuestionRow({ question, number, isFirst, isLast, onEdit, onMove, onRemo
           variant="ghost"
           aria-label={`Remove question ${number}`}
           onClick={onRemove}
-          className={iconButton}
+          className={`${iconButton} hover:text-destructive`}
         >
           <X aria-hidden="true" />
         </Button>

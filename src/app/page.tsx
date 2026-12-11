@@ -1,5 +1,5 @@
-import { ReviewApp } from "@/components/review-app";
+import { AppShell } from "@/components/app-shell";
 
 export default function Home() {
-  return <ReviewApp />;
+  return <AppShell />;
 }

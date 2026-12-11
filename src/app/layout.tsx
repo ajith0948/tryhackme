@@ -17,6 +17,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "BriefReady",
   description: "Turn a vague client request into a brief your client has actually confirmed.",
+  icons: { icon: "/icon.svg", apple: "/apple-icon.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

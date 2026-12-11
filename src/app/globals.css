@@ -36,39 +36,75 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 
-  /* The brand colours and the three labels (docs/person-2-screen/SCREEN.md). */
-  --color-navy: #13285a;
-  --color-gold: #c49a2c;
-  --color-panel: #f4f6fa;
-  --color-confirmed: #1f6b39;
-  --color-confirmed-bg: #e5f3e9;
+  /* BriefReady colours: a calm blue brand, and the three labels. Each label is pale background + dark text. */
+  --color-ink: #202939;
+  --color-brand: #3978ea;
+  --color-brand-soft: #eef4ff;
+  --color-panel: #f1f5fb;
+  --color-confirmed: #1d6f3f;
+  --color-confirmed-bg: #e6f6ec;
   --color-unclear: #8a5000;
-  --color-unclear-bg: #fcefd3;
-  --color-missing: #4a505c;
-  --color-missing-bg: #eef0f3;
+  --color-unclear-bg: #fff3db;
+  --color-missing: #4a5568;
+  --color-missing-bg: #eceff4;
+
+  --shadow-panel: 0 7px 24px rgb(48 76 117 / 0.07);
+  --shadow-lift: 0 12px 32px rgb(48 76 117 / 0.13);
+
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-in: fade-in 0.4s ease both;
+  --animate-pop: pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-flash: flash 1.6s ease-out both;
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  @keyframes flash {
+    0% { box-shadow: 0 0 0 0 rgb(57 120 234 / 0.55); background-color: var(--color-brand-soft); }
+    100% { box-shadow: 0 0 0 10px rgb(57 120 234 / 0); }
+  }
 }
 
 :root {
   color-scheme: light;
-  --background: #ffffff;
-  --foreground: #1b2232;
+  --background: #f7f9fc;
+  --foreground: #202939;
   --card: #ffffff;
-  --card-foreground: #1b2232;
+  --card-foreground: #202939;
   --popover: #ffffff;
-  --popover-foreground: #1b2232;
-  --primary: #13285a;
+  --popover-foreground: #202939;
+  --primary: #2f6bdf;
   --primary-foreground: #ffffff;
-  --secondary: #f4f6fa;
-  --secondary-foreground: #13285a;
-  --muted: #f4f6fa;
-  --muted-foreground: #5a6375;
-  --accent: #f4f6fa;
-  --accent-foreground: #13285a;
+  --secondary: #eef4ff;
+  --secondary-foreground: #2858b8;
+  --muted: #f1f5fb;
+  --muted-foreground: #5b687c;
+  --accent: #eef4ff;
+  --accent-foreground: #2858b8;
   --destructive: #b42318;
-  --border: #dfe3ec;
-  --input: #8b93a5;
-  --ring: #3b5bb5;
-  --radius: 0.625rem;
+  --border: #e3e9f1;
+  --input: #8a97aa;
+  --ring: #3978ea;
+  --radius: 0.75rem;
 }
 
 /* Text is never below 14px, and sonner's own toast text is 13px. */
@@ -82,8 +118,23 @@
   }
   body {
     @apply bg-background text-foreground;
+    background-image:
+      radial-gradient(60rem 30rem at 85% -10%, rgb(57 120 234 / 0.07), transparent 60%),
+      radial-gradient(40rem 24rem at -10% 30%, rgb(66 169 108 / 0.05), transparent 60%);
+    background-attachment: fixed;
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* Less motion for people who ask for it. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

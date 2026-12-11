@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown, RotateCcw } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { Point } from "@/contract";
@@ -44,12 +45,9 @@ export function MessagePanel({
   }
 
   return (
-    <section aria-labelledby="client-message" className={cn("rounded-xl bg-panel p-4 lg:flex lg:flex-col", className)}>
-      <h2 id="client-message" className="mb-2 text-sm font-semibold tracking-wide text-muted-foreground uppercase">
-        Client&apos;s message
-      </h2>
-      <div className="min-w-0 lg:overflow-y-auto">
-        <p className={cn("leading-7 break-words whitespace-pre-wrap", !expanded && "max-lg:line-clamp-3")}>
+    <div className={cn("flex min-h-0 min-w-0 flex-col p-5 sm:p-6 lg:flex-1", className)}>
+      <div className="min-h-0 min-w-0 rounded-xl border bg-panel/70 p-4 lg:overflow-y-auto">
+        <p className={cn("text-base leading-8 break-words whitespace-pre-wrap text-ink", !expanded && "max-lg:line-clamp-3")}>
           {segments.map((segment, index) => {
             const point = segment.point;
             if (point === null) return segment.text;
@@ -64,9 +62,9 @@ export function MessagePanel({
                 onClick={() => onHighlightClick(point)}
                 onKeyDown={(event) => activateOnKey(event, point)}
                 className={cn(
-                  "cursor-pointer rounded-sm text-foreground underline decoration-2 underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "cursor-pointer rounded px-0.5 text-ink underline decoration-2 underline-offset-4 outline-none transition-[filter,box-shadow] duration-200 hover:brightness-90 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
                   style.mark,
-                  flashPointId === point.id && "ring-2 ring-gold",
+                  flashPointId === point.id && "animate-flash",
                 )}
               >
                 {segment.text}
@@ -81,24 +79,26 @@ export function MessagePanel({
           variant="ghost"
           aria-expanded={expanded}
           onClick={onToggleExpanded}
-          className="mt-2 h-11 px-3 text-sm lg:hidden"
+          className="mt-2 min-h-11 gap-1.5 self-start rounded-xl px-3 text-sm text-primary hover:bg-brand-soft lg:hidden"
         >
           {expanded ? "Show less" : "Show all"}
+          <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", expanded && "rotate-180")} />
         </Button>
       )}
       {confirm ? (
-        <div className="mt-3">{confirm}</div>
+        <div className="mt-4">{confirm}</div>
       ) : (
         <Button
           id="start-again-button"
           type="button"
           variant="outline"
           onClick={onStartAgain}
-          className="mt-3 h-11 self-start px-4"
+          className="mt-4 min-h-11 gap-2 self-start rounded-xl px-4 text-sm transition-all hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
         >
+          <RotateCcw aria-hidden="true" className="size-4" />
           Start again
         </Button>
       )}
-    </section>
+    </div>
   );
 }

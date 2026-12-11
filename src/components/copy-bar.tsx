@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { briefText, checklistText, questionsText } from "@/lib/copy-text";
 import type { Draft } from "@/lib/draft";
+import { cn } from "@/lib/utils";
 
 type Kind = "questions" | "brief" | "checklist";
 
@@ -57,26 +58,44 @@ export function CopyBar({ draft }: { draft: Draft }) {
         {BUTTONS.map(({ kind, label, build }) => {
           const text = build(draft);
           const done = copied === kind;
+          const main = kind === "questions";
           return (
             <Button
               key={kind}
               id={`copy-${kind}`}
               type="button"
-              variant={kind === "questions" ? "default" : "outline"}
+              variant="ghost"
               disabled={text === ""}
               onClick={() => copy(kind, label, text)}
-              className="h-11 gap-2 px-4 text-sm"
+              className={cn(
+                "h-11 min-w-0 gap-2 rounded-xl px-4 text-sm font-semibold transition-all hover:-translate-y-0.5 focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transform-none motion-reduce:transition-none",
+                main
+                  ? "w-full bg-primary text-white shadow-panel hover:bg-primary hover:text-white hover:shadow-lift sm:w-auto"
+                  : "flex-1 bg-brand-soft text-primary hover:bg-brand-soft hover:text-primary sm:flex-none",
+                done && "bg-confirmed text-white hover:bg-confirmed hover:text-white",
+              )}
             >
-              {done ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-              {done ? "Copied" : label}
+              {done ? (
+                <span className="inline-flex animate-pop items-center gap-2 motion-reduce:animate-none">
+                  <Check aria-hidden="true" />
+                  Copied
+                </span>
+              ) : (
+                <>
+                  <Copy aria-hidden="true" />
+                  {label}
+                </>
+              )}
             </Button>
           );
         })}
       </div>
 
       {blocked && (
-        <div className="space-y-2 rounded-lg border border-destructive p-3">
-          <p role="alert">Copying is blocked here. Select the text below and copy it.</p>
+        <div className="animate-fade-up space-y-2 rounded-2xl border border-destructive/60 bg-card p-4 shadow-panel motion-reduce:animate-none">
+          <p role="alert" className="text-sm leading-6 text-ink">
+            Copying is blocked here. Select the text below and copy it.
+          </p>
           <Textarea
             autoFocus
             readOnly
@@ -84,9 +103,14 @@ export function CopyBar({ draft }: { draft: Draft }) {
             aria-label={`${blocked.label}: text to copy`}
             onFocus={(event) => event.currentTarget.select()}
             onKeyDown={(event) => event.key === "Escape" && closeBlocked()}
-            className="max-h-64 min-h-32 bg-background md:text-sm"
+            className="max-h-64 min-h-32 rounded-xl border-input bg-[#fcfdff] p-3 text-sm leading-6 focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/15 md:text-sm"
           />
-          <Button type="button" variant="outline" onClick={closeBlocked} className="h-11 px-4">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={closeBlocked}
+            className="h-11 rounded-xl bg-brand-soft px-4 text-primary hover:bg-brand-soft hover:text-primary"
+          >
             Close
           </Button>
         </div>

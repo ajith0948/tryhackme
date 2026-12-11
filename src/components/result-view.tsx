@@ -1,10 +1,12 @@
 "use client";
 
+import { ClipboardCheck, Info, MessageSquareText, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { BriefTab } from "@/components/brief-tab";
 import { CopyBar } from "@/components/copy-bar";
 import { DiscardConfirm } from "@/components/discard-confirm";
 import { MessagePanel } from "@/components/message-panel";
+import { Panel } from "@/components/panel";
 import { QuestionsTab } from "@/components/questions-tab";
 import { ReceiptLine } from "@/components/receipt-line";
 import { ReviewTab } from "@/components/review-tab";
@@ -96,32 +98,21 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
 
   const { confirmed, unclear, missing } = result.summary;
 
+  const tabClass =
+    "h-11 flex-auto gap-1.5 rounded-lg px-1.5 text-sm leading-tight whitespace-normal text-muted-foreground transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring data-active:text-primary sm:px-3 " +
+    "group-data-horizontal/tabs:after:bottom-[-1px] after:h-0.5 after:origin-center after:scale-x-0 after:bg-primary after:opacity-100 after:transition-transform after:duration-300 data-active:after:scale-x-100 motion-reduce:after:transition-none";
+
   return (
-    <div className="space-y-4">
-      {result.notice !== null && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-unclear-bg px-4 py-3 text-sm">
-          <p>{result.notice}</p>
-          {result.mode === "quick" && (
-            <Button id="retry-button" type="button" variant="outline" onClick={() => ask("retry")} className="h-11 px-4">
-              Try again
-            </Button>
-          )}
-        </div>
-      )}
-      {confirming === "retry" && (
-        <DiscardConfirm action="Try again" onConfirm={onRetry} onCancel={() => keepEditing("retry-button")} />
-      )}
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8">
-        <h1 ref={heading} tabIndex={-1} className="sr-only">
-          Review finished. {confirmed} confirmed, {unclear} unclear, {missing} missing.
-        </h1>
-
-        <div className="space-y-3 lg:col-start-2 lg:row-start-1">
-          <SummaryLine summary={result.summary} />
-          <ReceiptLine receipt={result.receipt} />
-        </div>
-
+    <>
+      <Panel
+        id="message-card-title"
+        icon={MessageSquareText}
+        tone="blue"
+        title="Your client's message"
+        subtitle="Highlights show what the client really said."
+        step="01 / INPUT"
+        className="[animation-delay:0ms] lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100vh-3rem)] lg:flex-col lg:self-start"
+      >
         <MessagePanel
           original={result.original}
           segments={segments}
@@ -135,38 +126,90 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
               <DiscardConfirm action="Start again" onConfirm={onStartAgain} onCancel={() => keepEditing("start-again-button")} />
             ) : null
           }
-          className="lg:sticky lg:top-4 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100vh-2rem)] lg:self-start"
         />
+      </Panel>
 
-        <Tabs value={tab} onValueChange={(value) => setTab(value as TabId)} className="min-w-0 lg:col-start-2 lg:row-start-2">
-          <TabsList activateOnFocus className="h-auto w-full group-data-horizontal/tabs:h-auto">
-            <TabsTrigger value="review" className="h-11 text-sm text-muted-foreground">
-              Review
-            </TabsTrigger>
-            <TabsTrigger value="brief" className="h-11 text-sm text-muted-foreground">
-              Brief &amp; checklist
-            </TabsTrigger>
-            <TabsTrigger value="questions" className="h-11 text-sm text-muted-foreground">
-              Questions
-            </TabsTrigger>
-          </TabsList>
-          <CopyBar draft={draft} />
-          <TabsContent value="review" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
-            <ReviewTab
-              points={result.points}
-              highlightedIds={highlightedIds}
-              flashPointId={flash?.kind === "point" ? flash.id : null}
-              onQuoteClick={showHighlight}
-            />
-          </TabsContent>
-          <TabsContent value="brief" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
-            <BriefTab draft={draft} dispatch={dispatch} />
-          </TabsContent>
-          <TabsContent value="questions" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
-            <QuestionsTab draft={draft} dispatch={dispatch} />
-          </TabsContent>
-        </Tabs>
-      </div>
-    </div>
+      <Panel
+        id="results-title"
+        icon={ClipboardCheck}
+        tone="green"
+        title="Your project review"
+        subtitle="The important details, at a glance."
+        step="02 / CLARITY"
+        className="[animation-delay:120ms]"
+      >
+        <div className="space-y-5 px-5 py-5 sm:px-6">
+          <h2 ref={heading} tabIndex={-1} className="sr-only">
+            Review finished. {confirmed} confirmed, {unclear} unclear, {missing} missing.
+          </h2>
+
+          {result.notice !== null && (
+            <div className="flex animate-pop flex-wrap items-center justify-between gap-3 rounded-xl border border-unclear/20 bg-unclear-bg px-4 py-3 text-sm text-ink">
+              <p className="flex min-w-0 flex-1 basis-56 items-start gap-2.5 break-words">
+                <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-unclear" />
+                <span className="min-w-0">{result.notice}</span>
+              </p>
+              {result.mode === "quick" && (
+                <Button
+                  id="retry-button"
+                  type="button"
+                  variant="outline"
+                  onClick={() => ask("retry")}
+                  className="min-h-11 gap-2 rounded-xl bg-card px-4 text-sm transition-all hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                >
+                  <RotateCcw aria-hidden="true" className="size-4" />
+                  Try again
+                </Button>
+              )}
+            </div>
+          )}
+          {confirming === "retry" && (
+            <DiscardConfirm action="Try again" onConfirm={onRetry} onCancel={() => keepEditing("retry-button")} />
+          )}
+
+          <SummaryLine summary={result.summary} />
+          <ReceiptLine receipt={result.receipt} />
+
+          <Tabs value={tab} onValueChange={(value) => setTab(value as TabId)} className="min-w-0 gap-4">
+            <TabsList
+              variant="line"
+              activateOnFocus
+              className="h-auto w-full gap-0 rounded-none border-b p-0 group-data-horizontal/tabs:h-auto"
+            >
+              <TabsTrigger value="review" className={tabClass}>
+                Review
+              </TabsTrigger>
+              <TabsTrigger value="brief" className={tabClass}>
+                Brief &amp; checklist
+              </TabsTrigger>
+              <TabsTrigger value="questions" className={tabClass}>
+                Questions
+                <span
+                  aria-hidden="true"
+                  className="grid min-w-6 place-items-center rounded-full bg-brand-soft px-1.5 text-sm leading-6 font-semibold text-primary tabular-nums"
+                >
+                  {draft.questions.length}
+                </span>
+              </TabsTrigger>
+            </TabsList>
+            <CopyBar draft={draft} />
+            <TabsContent value="review" className="animate-fade-in rounded-xl focus-visible:ring-2 focus-visible:ring-ring">
+              <ReviewTab
+                points={result.points}
+                highlightedIds={highlightedIds}
+                flashPointId={flash?.kind === "point" ? flash.id : null}
+                onQuoteClick={showHighlight}
+              />
+            </TabsContent>
+            <TabsContent value="brief" className="animate-fade-in rounded-xl focus-visible:ring-2 focus-visible:ring-ring">
+              <BriefTab draft={draft} dispatch={dispatch} />
+            </TabsContent>
+            <TabsContent value="questions" className="animate-fade-in rounded-xl focus-visible:ring-2 focus-visible:ring-ring">
+              <QuestionsTab draft={draft} dispatch={dispatch} />
+            </TabsContent>
+          </Tabs>
+        </div>
+      </Panel>
+    </>
   );
 }
