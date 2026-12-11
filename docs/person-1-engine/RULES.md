@@ -361,7 +361,8 @@ When a logo is the only Confirmed deliverable, missing `purpose` asks "Where wil
 
 ## 14. Quick check (no AI)
 
-Every vague word becomes Unclear. For each other decision, search the message for the words below, as whole
+Every vague word becomes Unclear. A plural or *-ing* ending also matches. A `content` match is titled
+"Who supplies the content", so it differs from the Missing point beside it. For each other decision, search the message for the words below, as whole
 words. The earliest match becomes an Unclear point quoting it, titled with the Missing title; no match means
 Missing.
 Nothing is ever Confirmed, so no follow-ups apply. Leave out a decision that already has a vague word.
