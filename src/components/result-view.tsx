@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { BriefTab } from "@/components/brief-tab";
+import { CopyBar } from "@/components/copy-bar";
 import { DiscardConfirm } from "@/components/discard-confirm";
 import { MessagePanel } from "@/components/message-panel";
 import { QuestionsTab } from "@/components/questions-tab";
@@ -149,6 +150,7 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
               Questions
             </TabsTrigger>
           </TabsList>
+          <CopyBar draft={draft} />
           <TabsContent value="review" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
             <ReviewTab
               points={result.points}

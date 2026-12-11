@@ -5,7 +5,7 @@
 - [x] Task 3: Show the review (Sonnet)
 - [x] Task 4: Edit the brief and checklist (Sonnet)
 - [x] Task 5: Questions (Sonnet)
-- [ ] Task 6: Copy (Sonnet)
+- [x] Task 6: Copy (Sonnet)
 - [ ] Task 7: Test the whole journey, and make it work on phones (Sonnet)
 - [ ] **Join**, Saturday 2 PM at the latest
 - [ ] Task 8: Documents for the submission (Sonnet)
@@ -26,3 +26,5 @@ One line for each finished task.
 - Task 4: `draft.ts` (18 tests), the Brief & checklist tab with click-to-edit lines, "added by you", add and remove.
 - Task 5: Questions tab (edit, move, remove, "More questions"), focus kept after moving, and "Start again? Your edits
   will be lost." only when something was edited (the quick-mode Try again asks the same).
+- Task 6: `copy-text.ts` (10 tests) and the copy bar on every tab, with a "Copying is blocked" text box as the
+  fallback. The copied text was read back from the clipboard and matches SCREEN.md.
