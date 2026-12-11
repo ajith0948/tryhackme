@@ -1,6 +1,6 @@
 # Person 2 progress
 
-- [ ] Task 1: Paste screen (Sonnet)
+- [x] Task 1: Paste screen (Sonnet)
 - [ ] Task 2: Send it for review (Sonnet)
 - [ ] Task 3: Show the review (Sonnet)
 - [ ] Task 4: Edit the brief and checklist (Sonnet)
