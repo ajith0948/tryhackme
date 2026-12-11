@@ -3,7 +3,7 @@
 - [x] Task 1: Text tools and instant scan (Sonnet)
 - [x] Task 2: Quote check and clause check (Opus)
 - [x] Task 3: Check every point the AI proposes (Opus)
-- [ ] Task 4: Find what is missing, and build the results (Sonnet)
+- [x] Task 4: Find what is missing, and build the results (Sonnet)
 - [x] Task 5: Put the review together, with the quick check (Sonnet)
 - [ ] Task 6: The AI call (Sonnet)
 - [ ] Task 7: Connect the engine to the app (Sonnet)
