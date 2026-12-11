@@ -17,8 +17,11 @@ type State =
 export function ReviewApp() {
   const [text, setText] = useState("");
   const [state, setState] = useState<State>({ status: "editing" });
+  // After "Start again" the cursor goes back into the box. On the first visit it must not, or phones open the keyboard.
+  const [focusPaste, setFocusPaste] = useState(false);
 
   async function review() {
+    setFocusPaste(false);
     setState({ status: "working" });
     window.scrollTo({ top: 0 });
     const outcome = await requestReview(text);
@@ -30,6 +33,12 @@ export function ReviewApp() {
   function changeText(next: string) {
     setText(next);
     setState({ status: "editing" });
+  }
+
+  function startAgain() {
+    setFocusPaste(true);
+    setState({ status: "editing" });
+    window.scrollTo({ top: 0 });
   }
 
   return (
@@ -50,12 +59,10 @@ export function ReviewApp() {
           </div>
         )}
         {(state.status === "editing" || state.status === "failed") && (
-          <PasteBox text={text} onChange={changeText} onReview={review} />
+          <PasteBox text={text} onChange={changeText} onReview={review} autoFocus={focusPaste && state.status === "editing"} />
         )}
         {state.status === "working" && <LoadingView text={text} />}
-        {state.status === "done" && (
-          <ResultView result={state.result} onStartAgain={() => setState({ status: "editing" })} onRetry={review} />
-        )}
+        {state.status === "done" && <ResultView result={state.result} onStartAgain={startAgain} onRetry={review} />}
       </main>
     </>
   );

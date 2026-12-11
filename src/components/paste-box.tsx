@@ -11,11 +11,13 @@ interface PasteBoxProps {
   text: string;
   onChange(text: string): void;
   onReview(): void;
+  /** Put the cursor in the box when it appears. */
+  autoFocus?: boolean;
 }
 
 const STEPS = ["Paste the message", "Check the points", "Send questions"];
 
-export function PasteBox({ text, onChange, onReview }: PasteBoxProps) {
+export function PasteBox({ text, onChange, onReview, autoFocus = false }: PasteBoxProps) {
   const scan = quickScan(text);
   const empty = text.trim() === "";
   const tooLong = text.length > MAX_CHARS;
@@ -42,6 +44,7 @@ export function PasteBox({ text, onChange, onReview }: PasteBoxProps) {
 
       <div className="space-y-3">
         <Textarea
+          autoFocus={autoFocus}
           value={text}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={reviewOnCtrlEnter}

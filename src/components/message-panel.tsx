@@ -61,7 +61,7 @@ export function MessagePanel({
                 onClick={() => onHighlightClick(point)}
                 onKeyDown={(event) => activateOnKey(event, point)}
                 className={cn(
-                  "cursor-pointer rounded-sm text-foreground underline decoration-2 underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "cursor-pointer rounded-sm text-foreground underline decoration-2 underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   style.mark,
                   flashPointId === point.id && "ring-2 ring-gold",
                 )}

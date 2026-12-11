@@ -1,19 +1,25 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { quickScan } from "@/plug/client";
 
 /** The message appears at once, with its vague words highlighted, while the review runs. */
 export function LoadingView({ text }: { text: string }) {
   const [checking, setChecking] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    // The Review button has just disappeared, so keyboard focus moves here instead of being lost.
+    heading.current?.focus({ preventScroll: true });
     const timer = setTimeout(() => setChecking(true), 1200);
     return () => clearTimeout(timer);
   }, []);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <h1 ref={heading} tabIndex={-1} className="sr-only">
+        Reviewing your message
+      </h1>
       <p role="status" className="font-medium text-navy lg:col-start-2 lg:row-start-1">
         {checking ? "Checking every quote…" : "Reading the message…"}
       </p>

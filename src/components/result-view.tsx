@@ -90,7 +90,7 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8">
         <h1 ref={heading} tabIndex={-1} className="sr-only">
           Review finished. {confirmed} confirmed, {unclear} unclear, {missing} missing.
         </h1>
@@ -112,12 +112,12 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
         />
 
         <Tabs value={tab} onValueChange={(value) => setTab(value as TabId)} className="min-w-0 lg:col-start-2 lg:row-start-2">
-          <TabsList activateOnFocus className="h-11 w-full group-data-horizontal/tabs:h-11">
-            <TabsTrigger value="review" className="text-sm">
+          <TabsList activateOnFocus className="h-auto w-full group-data-horizontal/tabs:h-auto">
+            <TabsTrigger value="review" className="h-11 text-sm">
               Review
             </TabsTrigger>
           </TabsList>
-          <TabsContent value="review">
+          <TabsContent value="review" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
             <ReviewTab
               points={result.points}
               highlightedIds={highlightedIds}

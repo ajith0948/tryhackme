@@ -77,7 +77,7 @@ function PointCard({ point, highlighted, flashing, onQuoteClick }: PointCardProp
           <button
             type="button"
             onClick={() => onQuoteClick(point)}
-            className="min-h-11 max-w-full text-left break-words underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:min-h-0"
+            className="min-h-11 max-w-full text-left break-words underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
           >
             {quote}
           </button>

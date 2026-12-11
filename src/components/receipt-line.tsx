@@ -20,7 +20,7 @@ export function ReceiptLine({ receipt }: { receipt: Receipt | null }) {
         aria-expanded={open}
         aria-controls={detailsId}
         onClick={() => setOpen(!open)}
-        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span>
           Checked by code: AI proposed {receipt.proposed} · {receipt.verified} verified · {receipt.rejected.length}{" "}
@@ -29,7 +29,7 @@ export function ReceiptLine({ receipt }: { receipt: Receipt | null }) {
         <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
       </button>
       {open && (
-        <div id={detailsId} className="space-y-2 px-3 pb-3">
+        <div id={detailsId} className="space-y-2 px-3 pb-3 break-words">
           {nothingWrong && <p>Every point the AI proposed is in the client&apos;s own words.</p>}
           {receipt.rejected.length > 0 && (
             <ul className="space-y-2">
