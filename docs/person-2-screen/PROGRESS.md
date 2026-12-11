@@ -3,7 +3,7 @@
 - [x] Task 1: Paste screen (Sonnet)
 - [x] Task 2: Send it for review (Sonnet)
 - [x] Task 3: Show the review (Sonnet)
-- [ ] Task 4: Edit the brief and checklist (Sonnet)
+- [x] Task 4: Edit the brief and checklist (Sonnet)
 - [ ] Task 5: Questions (Sonnet)
 - [ ] Task 6: Copy (Sonnet)
 - [ ] Task 7: Test the whole journey, and make it work on phones (Sonnet)
@@ -21,3 +21,6 @@ One line for each finished task.
   view, the failed state (text kept, Try again) and the banner.
 - Task 3: highlights (`buildSegments`, 14 tests), summary chips, receipt, Review tab, and clicking both ways between
   the message and the points. Checked with the bakery sample at 1280 and 360 pixels.
+- After Task 3: an independent review found 7 real problems (focus lost, long words widening the page on phones, tab
+  height, faint focus rings). All fixed in their own commit.
+- Task 4: `draft.ts` (18 tests), the Brief & checklist tab with click-to-edit lines, "added by you", add and remove.

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { BriefTab } from "@/components/brief-tab";
 import { MessagePanel } from "@/components/message-panel";
 import { ReceiptLine } from "@/components/receipt-line";
 import { ReviewTab } from "@/components/review-tab";
@@ -8,6 +9,7 @@ import { SummaryLine } from "@/components/summary-line";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Point, ReviewResult } from "@/contract";
+import { createDraft, draftReducer } from "@/lib/draft";
 import { buildSegments } from "@/lib/highlight";
 
 interface ResultViewProps {
@@ -16,7 +18,7 @@ interface ResultViewProps {
   onRetry(): void;
 }
 
-type TabId = "review";
+type TabId = "review" | "brief";
 type Flash = { kind: "point" | "highlight"; id: string };
 type Jump = { elementId: string; block: ScrollLogicalPosition };
 
@@ -28,6 +30,8 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
   const [flash, setFlash] = useState<Flash | null>(null);
   const [jump, setJump] = useState<Jump | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  // The brief, checklist and questions the user edits. The review itself (result) never changes.
+  const [draft, dispatch] = useReducer(draftReducer, result, createDraft);
 
   const segments = useMemo(() => buildSegments(result.original, result.points), [result.original, result.points]);
   const highlightedIds = useMemo(
@@ -116,6 +120,9 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
             <TabsTrigger value="review" className="h-11 text-sm">
               Review
             </TabsTrigger>
+            <TabsTrigger value="brief" className="h-11 text-sm">
+              Brief &amp; checklist
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="review" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
             <ReviewTab
@@ -124,6 +131,9 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
               flashPointId={flash?.kind === "point" ? flash.id : null}
               onQuoteClick={showHighlight}
             />
+          </TabsContent>
+          <TabsContent value="brief" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
+            <BriefTab draft={draft} dispatch={dispatch} />
           </TabsContent>
         </Tabs>
       </div>
