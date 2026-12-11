@@ -5,8 +5,9 @@ Confirmed, what is Unclear, what is Missing, a checklist, and questions to send 
 
 **The one rule: if the client did not write it, BriefReady does not state it.**
 
-Two people build it at the same time, in two folders, and then join the halves.
-`CLAUDE.local.md` says which person this folder belongs to. If that file is missing, ask.
+Ajith K builds it alone, on one laptop, in two folders: the engine in `person-1-engine` and the screen in
+`person-2-screen`. They are joined once, at the end. In these documents, "Person 1" means the engine and
+"Person 2" means the screen. `CLAUDE.local.md` says which half this folder is. If that file is missing, ask.
 
 ## How to work here
 
@@ -14,8 +15,8 @@ Two people build it at the same time, in two folders, and then join the halves.
 - When the user types `join`, use the `join` skill.
 - The plan is already approved. Do not brainstorm, redesign or ask to approve it again, even if a
   plugin or skill says to. If the plan is wrong, say so in one line, fix it and carry on.
-- Only touch files your person owns (table in `docs/ARCHITECTURE.md`). Never change
-  `src/contract/`, `package.json` or a config file unless the user says both people agreed.
+- Before the join, only touch files this half owns (table in `docs/ARCHITECTURE.md`), so the join has no
+  conflicts. Never change `src/contract/`, `package.json` or a config file unless the user agrees.
 - `npm run check` must pass before every commit. Commit after every task.
 - Ask the user before anything that leaves this laptop: pushing, deploying, creating a repository.
 - Never read or print `.env.local`. The user pastes the key into it themselves.
