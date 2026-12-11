@@ -1,6 +1,6 @@
 # Person 1 progress
 
-- [ ] Task 1: Text tools and instant scan (Sonnet)
+- [x] Task 1: Text tools and instant scan (Sonnet)
 - [ ] Task 2: Quote check and clause check (Opus)
 - [ ] Task 3: Check every point the AI proposes (Opus)
 - [ ] Task 4: Find what is missing, and build the results (Sonnet)
@@ -14,3 +14,5 @@
 ## Notes
 
 One line for each finished task.
+
+- Task 1: sentence splitting, contact hiding, vague words and `quickScan`, in `src/engine/`.
