@@ -14,3 +14,6 @@
 ## Notes
 
 One line for each finished task.
+
+- Task 1: paste screen with samples, vague-word warnings and the navy and gold colours. Light theme only (the dark
+  `@custom-variant` line stays, so the phone's dark mode cannot leak in).
