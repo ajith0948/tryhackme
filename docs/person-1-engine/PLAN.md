@@ -567,16 +567,12 @@ mistakes do not use it up. Keep it in memory, and clear it when it holds over 5,
 - [ ] **Step 4: Check it running.** Start `npm run dev`, post a sample to
   `http://localhost:3000/api/review`, and confirm there is no "DEMO DATA" notice
 - [ ] **Step 5: Commit** `feat: connect the engine to the app`
-- [ ] **STOP:** tell the user the engine is ready. Ask to push the branch `engine`. When Person 2 is ready
-  too, type `join`.
 
 ---
 
 ## Task 8: Measure how good it is
 
-**Model:** Sonnet · **About:** 60 minutes, after the first join
-
-First catch up with the joined version (`docs/JOIN.md`, step 8).
+**Model:** Sonnet · **About:** 60 minutes
 
 **Files:** create `testset/cases.json`, `scripts/score.ts` and `docs/TESTING.md`.
 
@@ -603,12 +599,13 @@ prints every Confirmed point for a person to check, and these numbers:
 - [ ] **Step 3: Fix the worst problem, run it again, and repeat at most three times.** Add a unit test for each fix
 - [ ] **Step 4: Write the real numbers in `docs/TESTING.md`,** including anything that missed its target
 - [ ] **Step 5: Commit** `test: 20-request test set and scores`
+- [ ] **STOP:** tell the user the engine is ready. Ask to push the branch `engine`. When Person 2 is ready too, type `join`.
 
 ---
 
 ## Task 9: Final check
 
-**Model:** Opus · **About:** 30 minutes, on Saturday evening
+**Model:** Opus · **About:** 30 minutes, after the join
 
 - [ ] **Step 1: Review everything in `src/engine/`.** Try at least 15 messy messages through `npm run review`:
   Hinglish, all capitals, emojis, one word, 5,000 characters, a chat, a message that gives orders to the AI

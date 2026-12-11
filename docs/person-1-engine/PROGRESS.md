@@ -6,10 +6,10 @@
 - [ ] Task 4: Find what is missing, and build the results (Sonnet)
 - [ ] Task 5: Put the review together, with the quick check (Sonnet)
 - [ ] Task 6: The AI call (Sonnet)
-- [ ] Task 7: Connect the engine to the app (Sonnet). Then **join**
+- [ ] Task 7: Connect the engine to the app (Sonnet)
 - [ ] Task 8: Measure how good it is (Sonnet)
-- [ ] Second **join**, Saturday 5 PM
-- [ ] Task 9: Final check (Opus). Then the last **join**
+- [ ] **Join**, Saturday 2 PM at the latest
+- [ ] Task 9: Final check (Opus)
 
 ## Notes
 
