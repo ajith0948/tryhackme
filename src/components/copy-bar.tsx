@@ -70,8 +70,8 @@ export function CopyBar({ draft }: { draft: Draft }) {
               className={cn(
                 "h-11 min-w-0 gap-2 rounded-xl px-4 text-sm font-semibold transition-all hover:-translate-y-0.5 focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transform-none motion-reduce:transition-none",
                 main
-                  ? "w-full bg-primary text-white shadow-panel hover:bg-primary hover:text-white hover:shadow-lift sm:w-auto"
-                  : "flex-1 bg-brand-soft text-primary hover:bg-brand-soft hover:text-primary sm:flex-none",
+                  ? "w-full bg-primary text-white shadow-panel hover:bg-primary hover:text-white hover:shadow-lift xl:w-auto"
+                  : "flex-1 bg-brand-soft text-primary hover:bg-brand-soft hover:text-primary xl:flex-none",
                 done && "bg-confirmed text-white hover:bg-confirmed hover:text-white",
               )}
             >

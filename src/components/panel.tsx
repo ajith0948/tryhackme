@@ -20,7 +20,7 @@ export function Panel({ id, icon: Icon, tone, title, subtitle, step, className, 
   return (
     <section
       aria-labelledby={id}
-      className={cn("min-w-0 animate-fade-up overflow-hidden rounded-2xl border bg-card shadow-panel", className)}
+      className={cn("min-w-0 animate-fade-up overflow-clip rounded-2xl border bg-card shadow-panel", className)}
     >
       <div className="flex items-center gap-3 border-b px-5 py-5 sm:px-6">
         <span
@@ -37,7 +37,7 @@ export function Panel({ id, icon: Icon, tone, title, subtitle, step, className, 
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
         </div>
-        <span aria-hidden="true" className="ml-auto hidden shrink-0 text-xs font-bold tracking-[0.1em] text-[#8c99ad] sm:block">
+        <span aria-hidden="true" className="ml-auto hidden shrink-0 text-xs font-bold tracking-[0.1em] whitespace-nowrap text-[#8c99ad] xl:block">
           {step}
         </span>
       </div>

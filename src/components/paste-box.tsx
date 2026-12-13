@@ -69,10 +69,10 @@ export function PasteBox({ text, onChange, onReview, autoFocus = false }: PasteB
             {vagueWords.length > 0 && (
               <p className="flex flex-wrap items-center gap-1.5 text-unclear">
                 <span>Vague words:</span>
-                {vagueWords.map((word) => (
+                {vagueWords.map((word, index) => (
                   <span key={word} className="animate-pop rounded-full bg-unclear-bg px-2.5 py-0.5 font-semibold">
                     {word}
-                    <span className="sr-only">,</span>
+                    {index < vagueWords.length - 1 && <span className="sr-only">,</span>}
                   </span>
                 ))}
               </p>

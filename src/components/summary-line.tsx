@@ -36,16 +36,16 @@ function Cell({ label, count, index }: { label: (typeof ORDER)[number]; count: n
   return (
     <li
       style={{ animationDelay: `${index * 80}ms` }}
-      className="flex min-w-0 animate-fade-up flex-col items-center gap-1 px-1 py-4 text-center transition-colors hover:bg-brand-soft/50 sm:flex-row sm:justify-center sm:gap-3 sm:px-3 sm:text-left"
+      className="flex min-w-0 animate-fade-up flex-col items-center gap-1.5 px-1 py-4 text-center transition-colors hover:bg-brand-soft/50 xl:flex-row xl:justify-center xl:gap-2.5 xl:px-2 xl:text-left"
     >
-      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full sm:size-10", chip)}>
+      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full xl:size-10", chip)}>
         <Icon aria-hidden="true" className="size-5" />
       </span>
       <span className="min-w-0">
         <span aria-hidden="true" className="block text-3xl leading-none font-bold text-ink tabular-nums sm:text-4xl">
           {shown}
         </span>
-        <span className={cn("mt-1 block text-sm font-semibold break-words", LABELS[label].text)}>{word}</span>
+        <span className={cn("mt-1 block text-sm font-semibold whitespace-nowrap", LABELS[label].text)}>{word}</span>
       </span>
     </li>
   );

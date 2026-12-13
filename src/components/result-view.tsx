@@ -174,7 +174,7 @@ export function ResultView({ result, onStartAgain, onRetry }: ResultViewProps) {
             <TabsList
               variant="line"
               activateOnFocus
-              className="h-auto w-full gap-0 rounded-none border-b p-0 group-data-horizontal/tabs:h-auto"
+              className="sticky top-0 z-10 h-auto w-full gap-0 rounded-none border-b bg-card/95 p-0 backdrop-blur-sm group-data-horizontal/tabs:h-auto"
             >
               <TabsTrigger value="review" className={tabClass}>
                 Review
