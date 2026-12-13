@@ -28,8 +28,14 @@ The decisions:
 - look: how it should look.
 - budget: money.
 - hosting: the domain name and hosting.
-- ordering-payment, ordering-delivery, ordering-upkeep, booking-payment, booking-timetable, login-who,
-  blog-who: only if the client answers that exact detail.
+- ordering-payment: how customers pay for online orders.
+- ordering-delivery: delivery or pickup for online orders.
+- ordering-upkeep: who keeps the items and prices up to date.
+- booking-payment: whether bookings are paid online.
+- booking-timetable: who keeps the booking times up to date.
+- login-who: who can sign up.
+- blog-who: who writes the blog posts.
+Use these last seven only when the client answers that exact detail.
 
 Rules:
 - One point for each idea. "A modern website" is two points: "website" and "modern".

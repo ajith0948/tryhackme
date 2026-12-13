@@ -11,8 +11,13 @@ export function LoadingView({ text }: { text: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    // The Review button has just disappeared, so keyboard focus moves here instead of being lost.
-    heading.current?.focus({ preventScroll: true });
+    // The Review button has just disappeared, so keyboard focus moves here instead of being lost. If the user is
+    // outside the page (a chat opened from the list, which is still being reviewed), focus stays there.
+    const focused = document.activeElement;
+    const main = heading.current?.closest("main");
+    if (!main || !focused || focused === document.body || main.contains(focused)) {
+      heading.current?.focus({ preventScroll: true });
+    }
     const timer = setTimeout(() => setChecking(true), 1200);
     return () => clearTimeout(timer);
   }, []);

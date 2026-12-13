@@ -21,6 +21,14 @@
 If step 3 fails or takes too long, steps 1, 2, 7 and 8 still run. That is the **quick check**.
 It never marks anything Confirmed.
 
+## Chats
+
+The screen can hold several chats at once, listed on the left, and a chat can go on with the client's reply.
+Chats live in the page's memory (React state) only: nothing is stored, so refreshing the tab clears them. A reply
+is just more of the client's text: the screen sends the first message and each reply joined with a blank line, and
+the engine reviews that text as usual, so every quote still points at the client's own words. The details and the
+exact words on screen are in [CHATS.md](CHATS.md).
+
 ## The stack
 
 | Part | Choice |

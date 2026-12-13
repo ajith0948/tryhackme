@@ -1,0 +1,347 @@
+/**
+ * Several chats at once, like a chat app: one chat per client conversation.
+ *
+ * Chats live only in this browser tab's memory (React state). Nothing is saved anywhere, so closing or refreshing
+ * the tab clears them. That keeps product rule 6: the client's text is never stored.
+ *
+ * A chat can go on after the first review: the client answers the questions, the user pastes the reply, and the
+ * whole conversation is reviewed again. The engine only ever sees plain text, so the turns are joined with a blank
+ * line. Every quote still points at the client's real words, because `result.original` is exactly the joined text.
+ */
+import { MAX_CHARS, type Point, type ReviewResult } from "@/contract";
+import { createDraft, draftReducer, type Draft, type DraftAction } from "@/lib/draft";
+import type { ReviewOutcome } from "@/lib/review-client";
+
+export type ChatStatus = "editing" | "working" | "failed" | "done";
+export type ResultTab = "review" | "brief" | "questions";
+/** first: the first review (or Try again after it failed). reply: review again with the client's reply. again: review the same conversation again. */
+export type SendKind = "first" | "reply" | "again";
+
+export interface Chat {
+  id: string;
+  /** The paste box, before the first review. */
+  text: string;
+  /** The client's messages reviewed together, oldest first. Empty before the first review. */
+  turns: string[];
+  status: ChatStatus;
+  /** Shown above the paste box when the first review failed. */
+  error: string | null;
+  result: ReviewResult | null;
+  /** The brief, checklist and questions as the user edited them. Rebuilt from each new result. */
+  draft: Draft | null;
+  tab: ResultTab;
+  /** The reply box under the message. */
+  reply: string;
+  /** A reply (or Try again) is being reviewed. The last result stays on screen meanwhile. */
+  updating: boolean;
+  /** Why the last reply or Try again failed. The reply stays in its box. */
+  updateError: string | null;
+  /** What the running (or last failed) update is: a reply, or Try again. Null when none. */
+  updateKind: "reply" | "again" | null;
+  /** The request whose answer is awaited. Any other answer is old and ignored. */
+  pending: { token: string; kind: SendKind } | null;
+  /** Counts finished reviews. */
+  round: number;
+  /** The last round the user has seen. A higher `round` means a result arrived that is not seen yet. */
+  seenRound: number;
+}
+
+export interface ChatsState {
+  chats: Chat[];
+  activeId: string;
+}
+
+export type ChatsAction =
+  | { type: "new"; id: string }
+  | { type: "open"; id: string }
+  | { type: "remove"; id: string; fallbackId: string }
+  /** `wasActive`: it was the open chat when deleted. Only then does Undo open it again. */
+  | { type: "restore"; chat: Chat; index: number; wasActive?: boolean }
+  | { type: "setText"; id: string; text: string }
+  | { type: "setReply"; id: string; text: string }
+  | { type: "setTab"; id: string; tab: ResultTab }
+  | { type: "draft"; id: string; action: DraftAction }
+  | { type: "seen"; id: string }
+  | { type: "startAgain"; id: string }
+  | { type: "send"; id: string; token: string; kind: SendKind }
+  | { type: "answer"; id: string; token: string; outcome: ReviewOutcome };
+
+/** The first chat's id is fixed, so the page renders the same on the server and in the browser. */
+export const FIRST_CHAT_ID = "chat-1";
+
+export function emptyChat(id: string): Chat {
+  return {
+    id,
+    text: "",
+    turns: [],
+    status: "editing",
+    error: null,
+    result: null,
+    draft: null,
+    tab: "review",
+    reply: "",
+    updating: false,
+    updateError: null,
+    updateKind: null,
+    pending: null,
+    round: 0,
+    seenRound: 0,
+  };
+}
+
+export function initialChats(): ChatsState {
+  return { chats: [emptyChat(FIRST_CHAT_ID)], activeId: FIRST_CHAT_ID };
+}
+
+/** Nothing typed and nothing reviewed. */
+export function isEmpty(chat: Chat): boolean {
+  return chat.text.trim() === "" && chat.turns.length === 0 && chat.status === "editing";
+}
+
+export const TURN_SEPARATOR = "\n\n";
+
+/** The whole conversation as the engine reads it. */
+export function conversationText(turns: string[]): string {
+  return turns.join(TURN_SEPARATOR);
+}
+
+/** Where each turn starts in `conversationText(turns)`. The first is always 0. */
+export function turnStarts(turns: string[]): number[] {
+  const starts: number[] = [];
+  let at = 0;
+  for (const turn of turns) {
+    starts.push(at);
+    at += turn.length + TURN_SEPARATOR.length;
+  }
+  return starts;
+}
+
+/** The text to send for a review of this kind. */
+export function requestText(chat: Chat, kind: SendKind): string {
+  if (kind === "first") return chat.text.trim();
+  if (kind === "reply") return conversationText([...chat.turns, chat.reply.trim()]);
+  return chat.turns.length > 0 ? conversationText(chat.turns) : chat.text.trim();
+}
+
+/** How long the conversation would be with the reply added. Over MAX_CHARS, the engine refuses it. */
+export function replyFits(chat: Chat): boolean {
+  return requestText(chat, "reply").length <= MAX_CHARS;
+}
+
+// A greeting word must end at a word boundary ("Hiring" is not "Hi"), and "Dear …" counts only up to its comma or
+// full stop, so "Dear sir I need a website" keeps its words.
+const GREETING =
+  /^(?:(?:hi+|hello|hey|hai|good\s+(?:morning|afternoon|evening))\b(?:\s+there\b)?[\s,!.:;-]*|dear\s+[^,!.\n]{1,30}[,!.:;]\s*)+/i;
+const TITLE_LENGTH = 40;
+
+/** A short name for the sidebar: the start of the first message, without a greeting. */
+export function chatTitle(chat: Chat): string {
+  const source = (chat.turns[0] ?? chat.text).replace(/\s+/g, " ").trim();
+  const body = source.replace(GREETING, "").trim() || source;
+  if (body === "") return "New chat";
+  const title = body.charAt(0).toUpperCase() + body.slice(1);
+  if (title.length <= TITLE_LENGTH) return title;
+  const cut = title.slice(0, TITLE_LENGTH);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > 20 ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:!-]+$/, "")}…`;
+}
+
+export type VerdictKind = "ready" | "almost" | "open" | "quick";
+
+export interface Verdict {
+  kind: VerdictKind;
+  /** Questions still in the list. */
+  toAsk: number;
+  /** Extra questions under "More questions". */
+  optional: number;
+}
+
+/**
+ * Is the project ready to start? Read from the questions the user still has (they can remove answered ones).
+ * Ready only when nothing is left at all: if the user emptied the list but "More questions" still holds some,
+ * those are the questions left to ask.
+ */
+export function verdict(result: ReviewResult, draft: Draft): Verdict {
+  const listed = draft.questions.length;
+  const optional = draft.moreQuestions.length;
+  const toAsk = listed > 0 ? listed : optional;
+  if (result.mode === "quick") return { kind: "quick", toAsk, optional };
+  if (toAsk === 0) return { kind: "ready", toAsk, optional };
+  return { kind: toAsk <= 2 ? "almost" : "open", toAsk, optional };
+}
+
+/** What the newest reply added: the Confirmed and Unclear points quoted from it. Empty before any reply. */
+export function fromLatestReply(chat: Chat): { confirmed: Point[]; unclear: Point[] } {
+  const none = { confirmed: [], unclear: [] };
+  if (!chat.result || chat.turns.length < 2) return none;
+  const from = turnStarts(chat.turns).at(-1)!;
+  const quoted = chat.result.points.filter((p) => p.quote !== null && p.quote.start >= from);
+  return {
+    confirmed: quoted.filter((p) => p.label === "confirmed"),
+    unclear: quoted.filter((p) => p.label === "unclear"),
+  };
+}
+
+/** Which turn a position in `conversationText(turns)` falls in. */
+function turnOf(starts: number[], at: number): number {
+  let turn = 0;
+  while (turn + 1 < starts.length && starts[turn + 1] <= at) turn++;
+  return turn;
+}
+
+/**
+ * Unclear points that a later message answered: a Confirmed point on the same decision is quoted from a later
+ * turn, and the engine no longer asks about that decision. Their ids. Empty before any reply.
+ */
+export function answeredLater(chat: Chat): Set<string> {
+  const ids = new Set<string>();
+  const result = chat.result;
+  if (!result || chat.turns.length < 2) return ids;
+  const starts = turnStarts(chat.turns);
+  const asked = new Set([...result.questions, ...result.moreQuestions].flatMap((q) => q.decisions));
+  const confirmedTurns = result.points
+    .filter((p) => p.label === "confirmed" && p.quote !== null)
+    .map((p) => ({ decision: p.decision, turn: turnOf(starts, p.quote!.start) }));
+  for (const p of result.points) {
+    if (p.label !== "unclear" || p.quote === null || asked.has(p.decision)) continue;
+    const turn = turnOf(starts, p.quote.start);
+    if (confirmedTurns.some((c) => c.decision === p.decision && c.turn > turn)) ids.add(p.id);
+  }
+  return ids;
+}
+
+/** One short line for the sidebar under the chat's title. */
+export function chatStatusLine(chat: Chat): string {
+  if (chat.updating && chat.updateKind === "reply") return "Checking the reply…";
+  if (chat.status === "working" || chat.updating) return "Reviewing…";
+  if (chat.status === "failed") return "Review failed";
+  if (chat.status === "editing") return chat.text.trim() === "" ? "Empty" : "Not reviewed yet";
+  if (!chat.result || !chat.draft) return "";
+  const v = verdict(chat.result, chat.draft);
+  if (v.kind === "quick") return "Quick check only";
+  if (v.kind === "ready") return "Good to go";
+  return `${v.toAsk} ${v.toAsk === 1 ? "question" : "questions"} to ask`;
+}
+
+/** Changes one chat. Unknown ids change nothing: a chat may be deleted while its review is still running. */
+function update(state: ChatsState, id: string, change: (chat: Chat) => Chat): ChatsState {
+  if (!state.chats.some((chat) => chat.id === id)) return state;
+  return { ...state, chats: state.chats.map((chat) => (chat.id === id ? change(chat) : chat)) };
+}
+
+function withResult(chat: Chat, result: ReviewResult): Chat {
+  return {
+    ...chat,
+    status: "done",
+    error: null,
+    result,
+    draft: createDraft(result),
+    tab: "review",
+    updating: false,
+    updateError: null,
+    updateKind: null,
+    pending: null,
+    round: chat.round + 1,
+  };
+}
+
+export function chatsReducer(state: ChatsState, action: ChatsAction): ChatsState {
+  switch (action.type) {
+    case "new": {
+      // Never pile up empty chats: reuse one if there is one.
+      const empty = state.chats.find(isEmpty);
+      if (empty) return { ...state, activeId: empty.id };
+      return { chats: [emptyChat(action.id), ...state.chats], activeId: action.id };
+    }
+    case "open":
+      return state.chats.some((chat) => chat.id === action.id) ? { ...state, activeId: action.id } : state;
+    case "remove": {
+      const index = state.chats.findIndex((chat) => chat.id === action.id);
+      if (index < 0) return state;
+      const chats = state.chats.filter((chat) => chat.id !== action.id);
+      if (chats.length === 0) return { chats: [emptyChat(action.fallbackId)], activeId: action.fallbackId };
+      if (state.activeId !== action.id) return { ...state, chats };
+      return { chats, activeId: chats[Math.min(index, chats.length - 1)].id };
+    }
+    case "restore": {
+      if (state.chats.some((chat) => chat.id === action.chat.id)) return state;
+      // Its review answer (if any) was dropped while it was deleted, so nothing is running for it any more.
+      const wasFirstReview = action.chat.status === "working";
+      const wasUpdating = action.chat.updating;
+      const chat: Chat = {
+        ...action.chat,
+        pending: null,
+        updating: false,
+        updateKind: wasUpdating ? null : action.chat.updateKind,
+        status: wasFirstReview ? "editing" : action.chat.status,
+        turns: wasFirstReview ? [] : action.chat.turns,
+      };
+      // An untouched empty chat that replaced it goes away again.
+      const others = state.chats.filter((c) => !(isEmpty(c) && state.chats.length === 1));
+      const chats = [...others];
+      chats.splice(Math.min(action.index, chats.length), 0, chat);
+      // Undo opens the chat again only if it was the open one, or if the chat that was open is gone.
+      const keepOpen = action.wasActive === false && chats.some((c) => c.id === state.activeId);
+      return { chats, activeId: keepOpen ? state.activeId : chat.id };
+    }
+    case "setText":
+      return update(state, action.id, (chat) =>
+        chat.status === "editing" || chat.status === "failed"
+          ? { ...chat, text: action.text, status: "editing", error: null }
+          : chat,
+      );
+    case "setReply":
+      return update(state, action.id, (chat) => (chat.updating ? chat : { ...chat, reply: action.text, updateError: null }));
+    case "setTab":
+      return update(state, action.id, (chat) => ({ ...chat, tab: action.tab }));
+    case "draft":
+      // While a reply is checked, the draft is about to be rebuilt, so an edit now would be lost: refuse it.
+      return update(state, action.id, (chat) =>
+        chat.draft && !chat.updating ? { ...chat, draft: draftReducer(chat.draft, action.action) } : chat,
+      );
+    case "seen":
+      return update(state, action.id, (chat) => (chat.seenRound === chat.round ? chat : { ...chat, seenRound: chat.round }));
+    case "startAgain":
+      // Back to the paste box, with the whole conversation in it (and a reply typed but not sent), so nothing the
+      // client said is lost.
+      return update(state, action.id, (chat) => {
+        const turns = chat.reply.trim() === "" ? chat.turns : [...chat.turns, chat.reply.trim()];
+        return {
+          ...emptyChat(chat.id),
+          text: turns.length > 0 ? conversationText(turns) : chat.text,
+          round: chat.round,
+          seenRound: chat.round,
+        };
+      });
+    case "send":
+      return update(state, action.id, (chat) => {
+        // A reply with nothing in it is not a reply. (The screen blocks it too.)
+        if (action.kind === "reply" && chat.reply.trim() === "") return chat;
+        const pending = { token: action.token, kind: action.kind };
+        if (action.kind === "first") {
+          return { ...chat, turns: [chat.text.trim()], status: "working", error: null, pending };
+        }
+        if (chat.status !== "done") {
+          // "again" after a failed first review is the same as a first review.
+          return { ...chat, turns: [chat.text.trim()], status: "working", error: null, pending: { ...pending, kind: "first" } };
+        }
+        return { ...chat, updating: true, updateError: null, updateKind: action.kind, pending };
+      });
+    case "answer":
+      return update(state, action.id, (chat) => {
+        if (chat.pending?.token !== action.token) return chat;
+        const { kind } = chat.pending;
+        const { outcome } = action;
+        if (kind === "first") {
+          return outcome.ok
+            ? withResult(chat, outcome.result)
+            : { ...chat, status: "failed", error: outcome.message, turns: [], pending: null };
+        }
+        if (!outcome.ok) return { ...chat, updating: false, updateError: outcome.message, pending: null };
+        if (kind === "reply") {
+          return { ...withResult(chat, outcome.result), turns: [...chat.turns, chat.reply.trim()], reply: "" };
+        }
+        return withResult(chat, outcome.result);
+      });
+  }
+}

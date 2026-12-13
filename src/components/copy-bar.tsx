@@ -11,16 +11,22 @@ import { cn } from "@/lib/utils";
 
 type Kind = "questions" | "brief" | "checklist";
 
-const BUTTONS: { kind: Kind; label: string; build(draft: Draft): string }[] = [
-  { kind: "questions", label: "Copy questions", build: questionsText },
-  { kind: "brief", label: "Copy brief", build: briefText },
-  { kind: "checklist", label: "Copy checklist", build: checklistText },
+const BUTTONS: { kind: Kind; label: string; build(draft: Draft, followUp: boolean): string }[] = [
+  { kind: "questions", label: "Copy questions", build: (draft, followUp) => questionsText(draft, followUp) },
+  { kind: "brief", label: "Copy brief", build: (draft) => briefText(draft) },
+  { kind: "checklist", label: "Copy checklist", build: (draft) => checklistText(draft) },
 ];
 
 const COPIED_FOR_MS = 2000;
 
+interface CopyBarProps {
+  draft: Draft;
+  /** After the client's reply, the questions start by thanking them for their answers. */
+  followUp?: boolean;
+}
+
 /** The three copy buttons, visible on every tab. */
-export function CopyBar({ draft }: { draft: Draft }) {
+export function CopyBar({ draft, followUp = false }: CopyBarProps) {
   const [copied, setCopied] = useState<Kind | null>(null);
   const [blocked, setBlocked] = useState<{ kind: Kind; label: string; text: string } | null>(null);
 
@@ -56,7 +62,7 @@ export function CopyBar({ draft }: { draft: Draft }) {
     <div className="space-y-3 py-3">
       <div className="flex flex-wrap gap-2">
         {BUTTONS.map(({ kind, label, build }) => {
-          const text = build(draft);
+          const text = build(draft, followUp);
           const done = copied === kind;
           const main = kind === "questions";
           return (

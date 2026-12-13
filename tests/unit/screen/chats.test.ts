@@ -1,0 +1,468 @@
+import { describe, expect, test } from "vitest";
+import { MAX_CHARS, type ReviewResult } from "@/contract";
+import { EXPECTED_BAKERY, EXPECTED_VAGUE } from "@/contract/expected";
+import {
+  FIRST_CHAT_ID,
+  answeredLater,
+  chatStatusLine,
+  chatTitle,
+  chatsReducer,
+  conversationText,
+  emptyChat,
+  fromLatestReply,
+  initialChats,
+  replyFits,
+  requestText,
+  turnStarts,
+  verdict,
+  type Chat,
+  type ChatsAction,
+  type ChatsState,
+} from "@/lib/chats";
+import { questionsText } from "@/lib/copy-text";
+import { createDraft } from "@/lib/draft";
+
+const run = (state: ChatsState, ...actions: ChatsAction[]) => actions.reduce(chatsReducer, state);
+const chat = (state: ChatsState, id = state.activeId) => state.chats.find((c) => c.id === id)!;
+const ok = (result: ReviewResult) => ({ ok: true as const, result });
+const failed = { ok: false as const, message: "Something went wrong. Your text is still here." };
+
+/** A chat with the bakery message reviewed. */
+function reviewed(): ChatsState {
+  return run(
+    initialChats(),
+    { type: "setText", id: FIRST_CHAT_ID, text: "  Need a website for my bakery.  " },
+    { type: "send", id: FIRST_CHAT_ID, token: "t1", kind: "first" },
+    { type: "answer", id: FIRST_CHAT_ID, token: "t1", outcome: ok(EXPECTED_BAKERY) },
+  );
+}
+
+describe("the list of chats", () => {
+  test("starts with one empty chat, open", () => {
+    const state = initialChats();
+    expect(state.chats).toHaveLength(1);
+    expect(state.activeId).toBe(FIRST_CHAT_ID);
+    expect(chatTitle(chat(state))).toBe("New chat");
+  });
+
+  test("New chat adds a chat on top and opens it", () => {
+    const state = run(initialChats(), { type: "setText", id: FIRST_CHAT_ID, text: "A logo" }, { type: "new", id: "b" });
+    expect(state.chats.map((c) => c.id)).toEqual(["b", FIRST_CHAT_ID]);
+    expect(state.activeId).toBe("b");
+  });
+
+  test("New chat reuses an empty chat instead of making another", () => {
+    const once = run(initialChats(), { type: "setText", id: FIRST_CHAT_ID, text: "A logo" }, { type: "new", id: "b" });
+    const twice = run(once, { type: "open", id: FIRST_CHAT_ID }, { type: "new", id: "c" });
+    expect(twice.chats.map((c) => c.id)).toEqual(["b", FIRST_CHAT_ID]);
+    expect(twice.activeId).toBe("b");
+  });
+
+  test("opening an unknown chat changes nothing", () => {
+    const state = initialChats();
+    expect(chatsReducer(state, { type: "open", id: "nope" })).toBe(state);
+  });
+
+  test("each chat keeps its own text", () => {
+    const state = run(
+      initialChats(),
+      { type: "setText", id: FIRST_CHAT_ID, text: "A bakery website" },
+      { type: "new", id: "b" },
+      { type: "setText", id: "b", text: "A tuition centre website" },
+      { type: "open", id: FIRST_CHAT_ID },
+    );
+    expect(chat(state).text).toBe("A bakery website");
+    expect(chat(state, "b").text).toBe("A tuition centre website");
+  });
+
+  test("deleting the open chat opens its neighbour", () => {
+    const state = run(
+      initialChats(),
+      { type: "setText", id: FIRST_CHAT_ID, text: "one" },
+      { type: "new", id: "b" },
+      { type: "setText", id: "b", text: "two" },
+      { type: "new", id: "c" },
+      { type: "setText", id: "c", text: "three" },
+      { type: "open", id: "b" },
+      { type: "remove", id: "b", fallbackId: "x" },
+    );
+    expect(state.chats.map((c) => c.id)).toEqual(["c", FIRST_CHAT_ID]);
+    expect(state.activeId).toBe(FIRST_CHAT_ID);
+  });
+
+  test("deleting another chat keeps the open one open", () => {
+    const state = run(
+      initialChats(),
+      { type: "setText", id: FIRST_CHAT_ID, text: "one" },
+      { type: "new", id: "b" },
+      { type: "remove", id: FIRST_CHAT_ID, fallbackId: "x" },
+    );
+    expect(state.chats.map((c) => c.id)).toEqual(["b"]);
+    expect(state.activeId).toBe("b");
+  });
+
+  test("deleting the last chat leaves one empty chat", () => {
+    const state = run(initialChats(), { type: "remove", id: FIRST_CHAT_ID, fallbackId: "x" });
+    expect(state.chats).toEqual([emptyChat("x")]);
+    expect(state.activeId).toBe("x");
+  });
+
+  test("Undo puts a deleted chat back where it was, and opens it", () => {
+    const before = run(initialChats(), { type: "setText", id: FIRST_CHAT_ID, text: "one" }, { type: "new", id: "b" }, { type: "setText", id: "b", text: "two" });
+    const gone = chat(before, FIRST_CHAT_ID);
+    const after = run(before, { type: "remove", id: FIRST_CHAT_ID, fallbackId: "x" }, { type: "restore", chat: gone, index: 1 });
+    expect(after.chats.map((c) => c.id)).toEqual(["b", FIRST_CHAT_ID]);
+    expect(after.activeId).toBe(FIRST_CHAT_ID);
+  });
+
+  test("Undo of the only chat removes the empty chat that replaced it", () => {
+    const before = run(initialChats(), { type: "setText", id: FIRST_CHAT_ID, text: "one" });
+    const gone = chat(before);
+    const after = run(before, { type: "remove", id: FIRST_CHAT_ID, fallbackId: "x" }, { type: "restore", chat: gone, index: 0 });
+    expect(after.chats.map((c) => c.id)).toEqual([FIRST_CHAT_ID]);
+  });
+
+  test("Undo of a chat that was not open keeps the open chat open", () => {
+    const before = run(initialChats(), { type: "setText", id: FIRST_CHAT_ID, text: "one" }, { type: "new", id: "b" }, { type: "setText", id: "b", text: "two" });
+    const gone = chat(before, FIRST_CHAT_ID);
+    const after = run(
+      before,
+      { type: "remove", id: FIRST_CHAT_ID, fallbackId: "x" },
+      { type: "restore", chat: gone, index: 1, wasActive: false },
+    );
+    expect(after.chats.map((c) => c.id)).toEqual(["b", FIRST_CHAT_ID]);
+    expect(after.activeId).toBe("b");
+  });
+
+  test("a chat deleted while it was being reviewed comes back ready to try again", () => {
+    const before = run(
+      initialChats(),
+      { type: "setText", id: FIRST_CHAT_ID, text: "Need a website" },
+      { type: "send", id: FIRST_CHAT_ID, token: "t1", kind: "first" },
+    );
+    const gone = chat(before);
+    const after = run(
+      before,
+      { type: "remove", id: FIRST_CHAT_ID, fallbackId: "x" },
+      { type: "answer", id: FIRST_CHAT_ID, token: "t1", outcome: ok(EXPECTED_BAKERY) },
+      { type: "restore", chat: gone, index: 0 },
+    );
+    expect(chat(after)).toMatchObject({ status: "editing", pending: null, text: "Need a website", turns: [] });
+  });
+});
+
+describe("reviewing a chat", () => {
+  test("the first review sends the trimmed text and keeps it as the first turn", () => {
+    const state = run(initialChats(), { type: "setText", id: FIRST_CHAT_ID, text: "  Need a website.  " });
+    expect(requestText(chat(state), "first")).toBe("Need a website.");
+    const working = run(state, { type: "send", id: FIRST_CHAT_ID, token: "t1", kind: "first" });
+    expect(chat(working)).toMatchObject({ status: "working", turns: ["Need a website."] });
+  });
+
+  test("a finished review shows the result, a fresh draft and the Review tab", () => {
+    const done = chat(reviewed());
+    expect(done.status).toBe("done");
+    expect(done.result).toBe(EXPECTED_BAKERY);
+    expect(done.draft).toEqual(createDraft(EXPECTED_BAKERY));
+    expect(done.tab).toBe("review");
+    expect(done.round).toBe(1);
+    expect(done.seenRound).toBe(0);
+    expect(chat(run(reviewed(), { type: "seen", id: FIRST_CHAT_ID })).seenRound).toBe(1);
+  });
+
+  test("a failed first review keeps the text and shows the message", () => {
+    const state = run(
+      initialChats(),
+      { type: "setText", id: FIRST_CHAT_ID, text: "Need a website." },
+      { type: "send", id: FIRST_CHAT_ID, token: "t1", kind: "first" },
+      { type: "answer", id: FIRST_CHAT_ID, token: "t1", outcome: failed },
+    );
+    expect(chat(state)).toMatchObject({ status: "failed", error: failed.message, text: "Need a website.", turns: [] });
+    // Typing again clears the failure.
+    expect(chat(run(state, { type: "setText", id: FIRST_CHAT_ID, text: "Need a website!" }))).toMatchObject({ status: "editing", error: null });
+  });
+
+  test("an old answer is ignored", () => {
+    const state = run(
+      initialChats(),
+      { type: "setText", id: FIRST_CHAT_ID, text: "Need a website." },
+      { type: "send", id: FIRST_CHAT_ID, token: "old", kind: "first" },
+      { type: "startAgain", id: FIRST_CHAT_ID },
+      { type: "answer", id: FIRST_CHAT_ID, token: "old", outcome: ok(EXPECTED_BAKERY) },
+    );
+    expect(chat(state).status).toBe("editing");
+  });
+
+  test("an answer for a deleted chat changes nothing", () => {
+    const state = run(reviewed(), { type: "new", id: "b" }, { type: "remove", id: FIRST_CHAT_ID, fallbackId: "x" });
+    expect(chatsReducer(state, { type: "answer", id: FIRST_CHAT_ID, token: "t1", outcome: ok(EXPECTED_VAGUE) })).toBe(state);
+  });
+
+  test("reviews in two chats run side by side", () => {
+    const state = run(
+      initialChats(),
+      { type: "setText", id: FIRST_CHAT_ID, text: "Bakery" },
+      { type: "send", id: FIRST_CHAT_ID, token: "a", kind: "first" },
+      { type: "new", id: "b" },
+      { type: "setText", id: "b", text: "Vague" },
+      { type: "send", id: "b", token: "b1", kind: "first" },
+      { type: "answer", id: FIRST_CHAT_ID, token: "a", outcome: ok(EXPECTED_BAKERY) },
+      { type: "answer", id: "b", token: "b1", outcome: ok(EXPECTED_VAGUE) },
+    );
+    expect(chat(state, FIRST_CHAT_ID).result).toBe(EXPECTED_BAKERY);
+    expect(chat(state, "b").result).toBe(EXPECTED_VAGUE);
+    expect(state.activeId).toBe("b");
+  });
+
+  test("draft edits go to the right chat", () => {
+    const state = run(reviewed(), { type: "draft", id: FIRST_CHAT_ID, action: { type: "removeQuestion", id: "q1" } });
+    expect(chat(state).draft!.edited).toBe(true);
+    expect(chat(state).draft!.questions.map((q) => q.id)).not.toContain("q1");
+  });
+
+  test("edits are refused while a reply is checked, because the draft is about to be rebuilt", () => {
+    const state = run(
+      reviewed(),
+      { type: "setReply", id: FIRST_CHAT_ID, text: "Budget is 30,000 rupees." },
+      { type: "send", id: FIRST_CHAT_ID, token: "t2", kind: "reply" },
+      { type: "draft", id: FIRST_CHAT_ID, action: { type: "removeQuestion", id: "q1" } },
+    );
+    expect(chat(state).draft!.edited).toBe(false);
+  });
+
+  test("Start again keeps a reply that was typed but not sent", () => {
+    const state = run(reviewed(), { type: "setReply", id: FIRST_CHAT_ID, text: " By 20 October. " }, { type: "startAgain", id: FIRST_CHAT_ID });
+    expect(chat(state).text).toBe("Need a website for my bakery.\n\nBy 20 October.");
+  });
+
+  test("the tab is kept per chat", () => {
+    expect(chat(run(reviewed(), { type: "setTab", id: FIRST_CHAT_ID, tab: "questions" })).tab).toBe("questions");
+  });
+
+  test("Start again puts the whole conversation back in the paste box", () => {
+    const state = run(
+      reviewed(),
+      { type: "setReply", id: FIRST_CHAT_ID, text: "Budget is 30,000 rupees." },
+      { type: "send", id: FIRST_CHAT_ID, token: "t2", kind: "reply" },
+      { type: "answer", id: FIRST_CHAT_ID, token: "t2", outcome: ok(EXPECTED_VAGUE) },
+      { type: "startAgain", id: FIRST_CHAT_ID },
+    );
+    expect(chat(state)).toMatchObject({
+      status: "editing",
+      text: "Need a website for my bakery.\n\nBudget is 30,000 rupees.",
+      turns: [],
+      result: null,
+      draft: null,
+    });
+  });
+});
+
+describe("the client's reply", () => {
+  test("the reply is sent together with the earlier messages, a blank line apart", () => {
+    const state = run(reviewed(), { type: "setReply", id: FIRST_CHAT_ID, text: "  Budget is 30,000 rupees.  " });
+    expect(requestText(chat(state), "reply")).toBe("Need a website for my bakery.\n\nBudget is 30,000 rupees.");
+  });
+
+  test("while the reply is checked, the last result stays", () => {
+    const state = run(
+      reviewed(),
+      { type: "setReply", id: FIRST_CHAT_ID, text: "Budget is 30,000 rupees." },
+      { type: "send", id: FIRST_CHAT_ID, token: "t2", kind: "reply" },
+    );
+    expect(chat(state)).toMatchObject({ status: "done", updating: true, result: EXPECTED_BAKERY });
+    // The reply box is locked until the answer comes.
+    expect(chat(run(state, { type: "setReply", id: FIRST_CHAT_ID, text: "changed" })).reply).toBe("Budget is 30,000 rupees.");
+  });
+
+  test("a checked reply becomes the next turn, and the box empties", () => {
+    const state = run(
+      reviewed(),
+      { type: "draft", id: FIRST_CHAT_ID, action: { type: "removeQuestion", id: "q1" } },
+      { type: "setTab", id: FIRST_CHAT_ID, tab: "questions" },
+      { type: "setReply", id: FIRST_CHAT_ID, text: "Budget is 30,000 rupees." },
+      { type: "send", id: FIRST_CHAT_ID, token: "t2", kind: "reply" },
+      { type: "answer", id: FIRST_CHAT_ID, token: "t2", outcome: ok(EXPECTED_VAGUE) },
+    );
+    const done = chat(state);
+    expect(done.turns).toEqual(["Need a website for my bakery.", "Budget is 30,000 rupees."]);
+    expect(done).toMatchObject({ reply: "", updating: false, result: EXPECTED_VAGUE, round: 2, tab: "review" });
+    expect(done.draft).toEqual(createDraft(EXPECTED_VAGUE));
+  });
+
+  test("a failed reply keeps the reply and the last result", () => {
+    const state = run(
+      reviewed(),
+      { type: "setReply", id: FIRST_CHAT_ID, text: "Budget is 30,000 rupees." },
+      { type: "send", id: FIRST_CHAT_ID, token: "t2", kind: "reply" },
+      { type: "answer", id: FIRST_CHAT_ID, token: "t2", outcome: failed },
+    );
+    expect(chat(state)).toMatchObject({
+      status: "done",
+      updating: false,
+      updateError: failed.message,
+      reply: "Budget is 30,000 rupees.",
+      result: EXPECTED_BAKERY,
+      turns: ["Need a website for my bakery."],
+      round: 1,
+    });
+    // Typing clears the message.
+    expect(chat(run(state, { type: "setReply", id: FIRST_CHAT_ID, text: "Budget: 30,000" })).updateError).toBeNull();
+  });
+
+  test("an empty reply is never sent", () => {
+    const state = run(reviewed(), { type: "setReply", id: FIRST_CHAT_ID, text: "   " }, { type: "send", id: FIRST_CHAT_ID, token: "t2", kind: "reply" });
+    expect(chat(state)).toMatchObject({ updating: false, pending: null, updateKind: null });
+  });
+
+  test("the chat remembers whether a reply or Try again is running, and which one failed", () => {
+    const replying = run(reviewed(), { type: "setReply", id: FIRST_CHAT_ID, text: "Budget is 30,000." }, { type: "send", id: FIRST_CHAT_ID, token: "t2", kind: "reply" });
+    expect(chat(replying).updateKind).toBe("reply");
+    expect(chatStatusLine(chat(replying))).toBe("Checking the reply…");
+    const retried = run(reviewed(), { type: "send", id: FIRST_CHAT_ID, token: "t2", kind: "again" });
+    expect(chatStatusLine(chat(retried))).toBe("Reviewing…");
+    const failedAgain = run(retried, { type: "answer", id: FIRST_CHAT_ID, token: "t2", outcome: failed });
+    expect(chat(failedAgain)).toMatchObject({ updateKind: "again", updateError: failed.message });
+    const worked = run(retried, { type: "answer", id: FIRST_CHAT_ID, token: "t2", outcome: ok(EXPECTED_BAKERY) });
+    expect(chat(worked).updateKind).toBeNull();
+  });
+
+  test("an Unclear point counts as answered when a later message confirms the same decision and nothing asks about it", () => {
+    const first = "Budget is flexible. Need it before Diwali.";
+    const reply = "The budget is 30,000 rupees.";
+    const original = conversationText([first, reply]);
+    const at = (text: string) => ({ text, start: original.indexOf(text), end: original.indexOf(text) + text.length });
+    const base = EXPECTED_BAKERY.points[0];
+    const result: ReviewResult = {
+      ...EXPECTED_BAKERY,
+      original,
+      points: [
+        { ...base, id: "c1", label: "confirmed", decision: "budget", quote: at("30,000 rupees") },
+        { ...base, id: "u1", label: "unclear", decision: "budget", quote: at("Budget is flexible") },
+        { ...base, id: "u2", label: "unclear", decision: "deadline", quote: at("before Diwali") },
+      ],
+      questions: [{ id: "q1", text: "What date?", decisions: ["deadline"] }],
+      moreQuestions: [],
+    };
+    const done: Chat = { ...emptyChat("a"), status: "done", turns: [first, reply], result, draft: createDraft(result) };
+    expect([...answeredLater(done)]).toEqual(["u1"]);
+    // Still asked about: not answered.
+    const asked = { ...result, moreQuestions: [{ id: "q2", text: "Budget range?", decisions: ["budget" as const] }] };
+    expect(answeredLater({ ...done, result: asked }).size).toBe(0);
+    // Before any reply, nothing is answered.
+    expect(answeredLater({ ...done, turns: [original] }).size).toBe(0);
+  });
+
+  test("Try again reviews the same conversation again", () => {
+    const state = run(reviewed(), { type: "send", id: FIRST_CHAT_ID, token: "t2", kind: "again" });
+    expect(requestText(chat(reviewed()), "again")).toBe("Need a website for my bakery.");
+    const done = run(state, { type: "answer", id: FIRST_CHAT_ID, token: "t2", outcome: ok(EXPECTED_VAGUE) });
+    expect(chat(done)).toMatchObject({ turns: ["Need a website for my bakery."], result: EXPECTED_VAGUE, round: 2 });
+  });
+
+  test("a reply that makes the conversation too long does not fit", () => {
+    const state = reviewed();
+    const room = MAX_CHARS - chat(state).turns[0].length - 2;
+    expect(replyFits({ ...chat(state), reply: "x".repeat(room) })).toBe(true);
+    expect(replyFits({ ...chat(state), reply: "x".repeat(room + 1) })).toBe(false);
+  });
+
+  test("turns start where the joined text says", () => {
+    const turns = ["Need a website.", "Budget 30,000.", "By 20 October."];
+    const text = conversationText(turns);
+    turnStarts(turns).forEach((start, i) => expect(text.slice(start, start + turns[i].length)).toBe(turns[i]));
+    expect(turnStarts(turns)[0]).toBe(0);
+  });
+
+  test("the points from the newest reply are picked out by where their quote is", () => {
+    const first = "Need a website.";
+    const reply = "The budget is 30,000 rupees.";
+    const original = conversationText([first, reply]);
+    const start = original.indexOf("30,000 rupees");
+    const result: ReviewResult = {
+      ...EXPECTED_VAGUE,
+      original,
+      points: [
+        { ...EXPECTED_VAGUE.points[0], id: "p1", label: "confirmed", quote: { text: "website", start: 7, end: 14 } },
+        { ...EXPECTED_VAGUE.points[0], id: "p2", label: "confirmed", title: "30,000 rupees", quote: { text: "30,000 rupees", start, end: start + 13 } },
+      ],
+    };
+    const state: Chat = { ...emptyChat("a"), status: "done", turns: [first, reply], result, draft: createDraft(result) };
+    expect(fromLatestReply(state).confirmed.map((p) => p.id)).toEqual(["p2"]);
+    expect(fromLatestReply({ ...state, turns: [first] })).toEqual({ confirmed: [], unclear: [] });
+  });
+});
+
+describe("is it ready to start?", () => {
+  const draftWith = (result: ReviewResult) => createDraft(result);
+
+  test("no questions left means good to go", () => {
+    const result = { ...EXPECTED_BAKERY, questions: [], moreQuestions: [] };
+    expect(verdict(result, draftWith(result))).toEqual({ kind: "ready", toAsk: 0, optional: 0 });
+  });
+
+  test("one or two questions left means nearly there", () => {
+    const result = { ...EXPECTED_BAKERY, questions: EXPECTED_BAKERY.questions.slice(0, 2), moreQuestions: [] };
+    expect(verdict(result, draftWith(result)).kind).toBe("almost");
+  });
+
+  test("more questions than that means not ready", () => {
+    expect(verdict(EXPECTED_BAKERY, draftWith(EXPECTED_BAKERY)).kind).toBe("open");
+  });
+
+  test("the user's own removals count: questions they removed are answered", () => {
+    const result = { ...EXPECTED_BAKERY, questions: EXPECTED_BAKERY.questions.slice(0, 1), moreQuestions: [] };
+    const draft = { ...draftWith(result), questions: [] };
+    expect(verdict(result, draft).kind).toBe("ready");
+  });
+
+  test("an emptied list with questions still under More questions is not ready", () => {
+    const result = { ...EXPECTED_BAKERY, questions: [], moreQuestions: EXPECTED_BAKERY.questions.slice(0, 3) };
+    expect(verdict(result, draftWith(result))).toEqual({ kind: "open", toAsk: 3, optional: 3 });
+  });
+
+  test("the quick check never says good to go", () => {
+    const result: ReviewResult = { ...EXPECTED_BAKERY, mode: "quick", questions: [], moreQuestions: [] };
+    expect(verdict(result, draftWith(result)).kind).toBe("quick");
+  });
+});
+
+describe("what the sidebar shows", () => {
+  test("the title is the start of the first message, without a greeting", () => {
+    const named = (text: string) => chatTitle({ ...emptyChat("a"), text });
+    expect(named("Hi! Need a website for my bakery Sweet Crumbs. About 5 pages")).toBe("Need a website for my bakery Sweet…");
+    expect(named("Hello, we run a small tuition centre")).toBe("We run a small tuition centre");
+    expect(named("Build a modern website quickly")).toBe("Build a modern website quickly");
+    expect(named("Hi")).toBe("Hi");
+    expect(named("   ")).toBe("New chat");
+    expect(named("Superlongwordwithoutanyspacesatallthatkeepsgoingonandon").length).toBeLessThanOrEqual(41);
+  });
+
+  test("a greeting is only removed when it is a whole word", () => {
+    const named = (text: string) => chatTitle({ ...emptyChat("a"), text });
+    expect(named("Hiring a designer for my shop")).toBe("Hiring a designer for my shop");
+    expect(named("Highly urgent: need a logo")).toBe("Highly urgent: need a logo");
+    expect(named("Haircut salon needs a website")).toBe("Haircut salon needs a website");
+    expect(named("Dear sir I need a website for my bakery")).toBe("Dear sir I need a website for my bakery");
+    expect(named("Dear team we need a logo for our gym")).toBe("Dear team we need a logo for our gym");
+    expect(named("Dear Ajith, we need a logo")).toBe("We need a logo");
+    expect(named("Hey there, need a menu card")).toBe("Need a menu card");
+  });
+
+  test("the status line says where the chat is", () => {
+    expect(chatStatusLine(emptyChat("a"))).toBe("Empty");
+    expect(chatStatusLine({ ...emptyChat("a"), text: "Need a site" })).toBe("Not reviewed yet");
+    expect(chatStatusLine({ ...emptyChat("a"), status: "working" })).toBe("Reviewing…");
+    expect(chatStatusLine({ ...emptyChat("a"), status: "failed" })).toBe("Review failed");
+    expect(chatStatusLine(chat(reviewed()))).toBe("7 questions to ask");
+    const ready = { ...EXPECTED_BAKERY, questions: [], moreQuestions: [] };
+    expect(chatStatusLine({ ...chat(reviewed()), result: ready, draft: createDraft(ready) })).toBe("Good to go");
+  });
+});
+
+describe("questions after a reply", () => {
+  test("follow-up questions thank the client first", () => {
+    const draft = createDraft(EXPECTED_BAKERY);
+    expect(questionsText(draft, true).startsWith("Thanks for your answers! A few more questions before I start:\n\n1. ")).toBe(true);
+    expect(questionsText(draft).startsWith("Hi! A few quick questions before I start:")).toBe(true);
+  });
+});

@@ -40,14 +40,17 @@ import {
   type FollowUp,
 } from "./decisions";
 import { clauseSignal } from "./clauses";
-import { maskContacts } from "./text";
+import { maskContacts, splitSentences } from "./text";
 
 const ABSENT = "Not mentioned in the message.";
 const ABSENT_QUICK = "No matching words found. It may be stated in other words.";
 const NO_PAGE_LIST = "No full list of pages given.";
 
 const isFollowUp = (d: DecisionId): d is FollowUp => d in TRIGGERS;
-/** An Unclear point of these gets its line and question even when another point settles the decision. */
+/**
+ * An Unclear point of these gets its line and question even when another point settles the decision,
+ * unless it is a budget remark the Confirmed amount answers (see `answered` in `study`).
+ */
 const ALWAYS_SHOWN = new Set<DecisionId>(["deliverable", "budget"]);
 
 /** The client's words as shown inside our sentences: a line break must not break the sentence. */
@@ -132,6 +135,20 @@ function study(original: string, points: Point[]) {
   const unclearOf = (d: DecisionId) => unclear.filter((p) => p.decision === d);
   const settled = (d: DecisionId) => confirmedOf(d).length > 0;
 
+  /**
+   * A vague budget remark is answered by a Confirmed amount in a later sentence ("budget is flexible", then the
+   * client's reply says "30,000 rupees"). One in the same sentence ("Our flexible budget is 30,000") or after the
+   * amount ("30,000, but flexible") is not. It stays Unclear in the list either way.
+   */
+  const sentenceStarts = splitSentences(original).map((s) => s.start);
+  const sentenceOf = (at: number) => sentenceStarts.filter((start) => start <= at).length;
+  const answered = (p: Point) =>
+    p.decision === "budget" &&
+    p.quote !== null &&
+    confirmedOf("budget").some((c) => c.quote !== null && sentenceOf(p.quote!.start) < sentenceOf(c.quote.start));
+  /** The Unclear points that still get a brief line and a question. */
+  const askedOf = (d: DecisionId) => unclearOf(d).filter((p) => !answered(p));
+
   // With nothing Confirmed (the AI unsure or away), go by what was mentioned, if nothing else was.
   const delivered = confirmedOf("deliverable");
   const basis = delivered.length > 0 ? delivered : unclearOf("deliverable");
@@ -178,7 +195,7 @@ function study(original: string, points: Point[]) {
   /** Still needs an answer from the client. */
   const open = (d: DecisionId) => !turnedOff(d) && !settled(d) && (unclearOf(d).length > 0 || applies(d));
 
-  return { type, logoOnly, hostingLeft, confirmed, exclusions, unclear, confirmedOf, unclearOf, settled, items, isMissing, open };
+  return { type, logoOnly, hostingLeft, confirmed, exclusions, unclear, confirmedOf, askedOf, settled, items, isMissing, open };
 }
 
 type Study = ReturnType<typeof study>;
@@ -225,7 +242,7 @@ function buildBrief(s: Study, missing: Point[]): BriefField[] {
     const stated = decisions.flatMap((d) => s.confirmedOf(d).map(clientLine));
     const open = decisions.flatMap((d) => {
       const lines: Line[] = [];
-      const unclear = s.unclearOf(d);
+      const unclear = s.askedOf(d);
       if (d === "purpose" || d === "other") lines.push(...unclear.map((p) => tbcLine([p])));
       else if (unclear.length > 0 && (!s.settled(d) || ALWAYS_SHOWN.has(d))) lines.push(tbcLine(unclear));
       for (const point of missing.filter((p) => p.decision === d)) {
@@ -265,7 +282,7 @@ type Ask = Omit<Question, "id">;
 function questionsFor(s: Study, d: DecisionId): Ask[] {
   const ask = (text: string): Ask => ({ text, decisions: [d] });
   const youSaid = (points: Point[], then: string) => ask(`You said ${saidAll(points)}. ${then}`);
-  const unclear = s.unclearOf(d);
+  const unclear = s.askedOf(d);
 
   switch (d) {
     // Ordering payment and delivery are asked as one question.

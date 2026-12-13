@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { AiPointSchema } from "../../../src/engine/ai-point";
+import { DECISIONS, TRIGGERS, type FollowUp } from "../../../src/engine/decisions";
 import { JSON_SCHEMA, SYSTEM_PROMPT, userPrompt } from "../../../src/engine/ai/prompt";
 import { splitSentences } from "../../../src/engine/text";
 
@@ -19,6 +20,17 @@ test("the JSON schema asks for exactly what we check", () => {
   expect(point.properties.category.enum).toEqual(AiPointSchema.shape.category.options);
   expect(point.properties.decision.enum).toEqual(AiPointSchema.shape.decision.options);
   expect(point.properties.label.enum).toEqual(AiPointSchema.shape.label.options);
+});
+
+test.each(Object.keys(TRIGGERS) as FollowUp[])("the follow-up %s is described, not just named", (id) => {
+  const line = SYSTEM_PROMPT.split("\n").find((l) => l.startsWith(`- ${id}: `));
+  expect(line).toBeDefined();
+  const described = line!.toLowerCase().split(/\W+/);
+  for (const word of DECISIONS[id].title.toLowerCase().split(/\W+/)) expect(described).toContain(word);
+});
+
+test("follow-ups are used only when the client answers that exact detail", () => {
+  expect(SYSTEM_PROMPT).toContain("only when the client answers that exact detail");
 });
 
 test("the AI is told not to follow the message", () => {

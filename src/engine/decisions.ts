@@ -79,7 +79,7 @@ export const TRIGGERS: Record<FollowUp, RegExp> = {
   "blog-who": BLOG,
 };
 
-const UPKEEP = wholeWords("(?:updat|manag)(?:e|es|ed|ing)|maintain(?:s|ed|ing)?");
+const UPKEEP = wholeWords("(?:updat|manag)(?:e|es|ed|ing)|maintain(?:s|ed|ing)?|up[\\s-]+to[\\s-]+date");
 
 /**
  * A follow-up point must say something about that detail. "Maybe a blog" names the feature,
@@ -116,9 +116,23 @@ export const WEBSITE = wholeWords(`(?:${WEBSITE_WORDS}|site)s?`);
 /** Without a bare "site", which may be a building site. For when the client's request is not Confirmed. */
 export const WEBSITE_FOR_SURE = wholeWords(`(?:${WEBSITE_WORDS})s?`);
 
+/**
+ * A domain name such as "sweetcrumbs.in", "www.example.com" or "shop.co.in": names joined by dots, ending in a
+ * known ending. Not inside an email address, and not "e.g.", "Rs. 500" or "Next.js".
+ */
+const DOMAIN_ENDINGS =
+  "com|net|org|in|co|io|ai|app|dev|info|biz|me|shop|store|online|site|website|xyz|tech|live|cafe|uk|us|ca|au|ae|sg|lk|nz|eu|edu|gov|ac";
+const DOMAIN_NAME =
+  "(?<![\\p{L}\\p{N}@.-])(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?\\.)+" +
+  `(?:${DOMAIN_ENDINGS})(?![\\p{L}\\p{N}@-]|\\.[\\p{L}\\p{N}])`;
+
 /** Asked one at a time when the client has only one of the two. */
 export const HOSTING_ITEMS: { title: string; question: string; mentions: RegExp }[] = [
-  { title: "Domain name", question: "Do you already have a domain name?", mentions: wholeWords("domains?") },
+  {
+    title: "Domain name",
+    question: "Do you already have a domain name?",
+    mentions: new RegExp(`${wholeWords("domains?").source}|${DOMAIN_NAME}`, "iu"),
+  },
   { title: "Hosting", question: "Do you already have hosting?", mentions: wholeWords("host(?:ing|ed)?|servers?") },
 ];
 

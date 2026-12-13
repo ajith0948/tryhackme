@@ -266,7 +266,7 @@ mentions *delivery* or *deliver* turns off ordering-delivery. They are then neit
 
 Triggers match whole words and their endings (*order* matches *ordering*, *booking* matches *bookings*).
 A point filed under a follow-up whose quote says nothing about that detail (*pay, cash*; *deliver, pickup*;
-*update, manage*; *customer, staff*; *write*) is a `purpose` point instead: "maybe a blog" does not say who writes it.
+*update, manage, up to date*; *customer, staff*; *write*) is a `purpose` point instead: "maybe a blog" does not say who writes it.
 
 A bare "shop" or "book" is not a trigger: "website for my book shop" says nothing about selling online.
 
@@ -292,8 +292,15 @@ look in the whole message, leaving out anything inside a Confirmed exclusion.
   choice sits next to it, and a bare *site* does not count.
 - An Unclear follow-up with no trigger is an `other` point, so no ordering or booking question is invented.
 - A logo the client refuses is not asked for. With nothing Confirmed, a logo job is still recognised.
-- A domain without hosting (or the other way round) leaves the other half Missing and asked.
+- A domain without hosting (or the other way round) leaves the other half Missing and asked. A Confirmed
+  `hosting` quote has the domain when it says *domain* or holds a domain name (*sweetcrumbs.in*, *www.example.com*,
+  *shop.co.in*: names joined by dots, ending in a known ending such as *com, in, net, org, co, io, app, shop*; never
+  part of an email address).
 - An Unclear `deliverable` or `budget` point gets its line and question even when the decision is settled.
+  Except: an Unclear `budget` point whose quote ends before a Confirmed `budget` quote starts is answered by that
+  amount ("budget is flexible", then the client's reply says "30,000 rupees"), so it gets no line and no question.
+  It stays in the list as Unclear. A vague remark after the amount ("30,000, but flexible") is still asked. Budget
+  only: two deliverables are different things.
 
 ## 10. Order and numbering
 
@@ -433,8 +440,14 @@ The decisions:
 - look: how it should look.
 - budget: money.
 - hosting: the domain name and hosting.
-- ordering-payment, ordering-delivery, ordering-upkeep, booking-payment, booking-timetable, login-who,
-  blog-who: only if the client answers that exact detail.
+- ordering-payment: how customers pay for online orders.
+- ordering-delivery: delivery or pickup for online orders.
+- ordering-upkeep: who keeps the items and prices up to date.
+- booking-payment: whether bookings are paid online.
+- booking-timetable: who keeps the booking times up to date.
+- login-who: who can sign up.
+- blog-who: who writes the blog posts.
+Use these last seven only when the client answers that exact detail.
 
 Rules:
 - One point for each idea. "A modern website" is two points: "website" and "modern".

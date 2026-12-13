@@ -160,6 +160,18 @@ describe("follow-ups", () => {
     const r = build("A website with a blog", [["blog", "purpose"]]);
     expect(askedAbout(r)).toContain("blog-who");
   });
+
+  test.each([
+    ["My son will keep the items and prices up to date", "ordering-upkeep", "online ordering"],
+    ["We keep the booking times up-to-date ourselves", "booking-timetable", "bookings"],
+  ] as const)("%s answers %s", (words, decision, feature) => {
+    const r = build(`Need ${feature}. ${words}.`, [
+      [feature, "purpose"],
+      [words, decision],
+    ]);
+    expect(askedAbout(r)).not.toContain(decision);
+    expect(r.points.find((p) => p.quote?.text === words)?.decision).toBe(decision);
+  });
 });
 
 describe("a follow-up point that only names the feature is a feature", () => {
@@ -282,6 +294,86 @@ describe("what is not asked, and what still is", () => {
     expect(textOf(r)).toContain('You said "Can stretch a bit". What budget range do you have in mind?');
     expect(lines(r, "budget")).toHaveLength(2);
   });
+
+  test("a later exact budget answers an earlier vague one", () => {
+    const r = build("Budget is flexible.\n\nOur budget is 30,000 rupees.", [
+      ["Budget is flexible", "budget", unclear],
+      ["30,000 rupees", "budget"],
+    ]);
+    expect(askedAbout(r)).not.toContain("budget");
+    expect(lines(r, "budget")).toEqual(["30,000 rupees"]);
+    // It is still the client's vague words, so it stays in the list as Unclear.
+    expect(r.points.find((p) => p.decision === "budget" && p.label === "unclear")?.quote?.text).toBe("Budget is flexible");
+    expect(r.summary.unclear).toBe(1);
+  });
+
+  test("a vague budget remark after the amount is still asked about", () => {
+    const r = build("Budget is 30,000 rupees, but flexible.", [
+      ["30,000 rupees", "budget"],
+      ["flexible", "budget", unclear],
+    ]);
+    expect(textOf(r)).toContain('You said "flexible". What budget range do you have in mind?');
+    expect(lines(r, "budget")).toEqual(["30,000 rupees", 'To be confirmed. The client said "flexible".']);
+  });
+
+  test("only the vague budget remarks after the amount are asked about", () => {
+    const r = build("Budget is flexible. Budget is 30000. Can stretch a bit.", [
+      ["Budget is flexible", "budget", unclear],
+      ["30000", "budget"],
+      ["Can stretch a bit", "budget", unclear],
+    ]);
+    expect(textOf(r)).toContain('You said "Can stretch a bit". What budget range do you have in mind?');
+    expect(textOf(r)).not.toContain("Budget is flexible");
+    expect(lines(r, "budget")).toEqual(["30000", 'To be confirmed. The client said "Can stretch a bit".']);
+  });
+
+  test("a vague budget remark in the same sentence as the amount is still asked about", () => {
+    const r = build("Our flexible budget is 30,000 rupees", [
+      ["flexible budget", "budget", unclear],
+      ["30,000 rupees", "budget"],
+    ]);
+    expect(textOf(r)).toContain('You said "flexible budget". What budget range do you have in mind?');
+    expect(lines(r, "budget")).toEqual(["30,000 rupees", 'To be confirmed. The client said "flexible budget".']);
+  });
+
+  test("a later deliverable does not answer an earlier unsure one", () => {
+    const r = build("Maybe an app also. I need a website.", [
+      ["app", "deliverable", unclear],
+      ["website", "deliverable"],
+    ]);
+    expect(textOf(r)).toContain('You said "app". Should that be part of this project: yes, no, or later?');
+    expect(lines(r, "deliverables")).toEqual(["Website", 'To be confirmed. The client said "app".']);
+  });
+
+  test.each(["sweetcrumbs.in", "www.example.com", "shop.co.in", "SweetCrumbs.in"])(
+    "a domain name like %s counts as having a domain",
+    (domain) => {
+      const r = build(`Need a website. We need hosting. We already have the domain ${domain}.`, [
+        ["website", "deliverable"],
+        ["need hosting", "hosting"],
+        [domain, "hosting"],
+      ]);
+      expect(textOf(r)).not.toMatch(/domain name/i);
+      expect(askedAbout(r)).not.toContain("hosting");
+      expect(missing(r)).not.toContain("hosting");
+    },
+  );
+
+  test.each([
+    "Need hosting, mail info@sweetcrumbs.in",
+    "Need hosting, e.g. on a server",
+    "Need hosting from Rs. 500",
+    "Need hosting for Next.js",
+  ])(
+    "%s is not a domain name",
+    (words) => {
+      const r = build(`Need a website. ${words}`, [
+        ["website", "deliverable"],
+        [words, "hosting"],
+      ]);
+      expect(textOf(r)).toContain("Do you already have a domain name?");
+    },
+  );
 
   test("the same feature said twice is listed once", () => {
     const r = build("Want online ordering. Ordering is must.", [

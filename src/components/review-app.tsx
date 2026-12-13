@@ -1,47 +1,59 @@
 "use client";
 
 import { RotateCcw, Sparkles, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch } from "react";
 import { EmptyResults } from "@/components/empty-results";
 import { LoadingView } from "@/components/loading-view";
 import { PasteBox } from "@/components/paste-box";
 import { ResultView } from "@/components/result-view";
 import type { ReviewResult } from "@/contract";
-import { requestReview } from "@/lib/review-client";
+import type { Chat, ChatsAction, SendKind } from "@/lib/chats";
+import type { Draft } from "@/lib/draft";
 
-type State =
-  | { status: "editing" }
-  | { status: "working" }
-  | { status: "failed"; message: string }
-  | { status: "done"; result: ReviewResult };
+interface ReviewAppProps {
+  /** The open chat. Everything on this page is read from it, so switching chats loses nothing. */
+  chat: Chat;
+  dispatch: Dispatch<ChatsAction>;
+  send(chat: Chat, kind: SendKind): void;
+  /** Put the cursor in the paste box when it appears (after New chat). */
+  focusPaste: boolean;
+}
 
-/** The workspace page: a heading, then two cards side by side (one column on a phone). */
-export function ReviewApp() {
-  const [text, setText] = useState("");
-  const [state, setState] = useState<State>({ status: "editing" });
+type DoneChat = Chat & { result: ReviewResult; draft: Draft };
+
+function isDone(chat: Chat): chat is DoneChat {
+  return chat.status === "done" && chat.result !== null && chat.draft !== null;
+}
+
+/** The workspace page for one chat: a heading, then two cards side by side (one column on a phone). */
+export function ReviewApp({ chat, dispatch, send, focusPaste }: ReviewAppProps) {
+  const { id } = chat;
   // After "Start again" the cursor goes back into the box. On the first visit it must not, or phones open the keyboard.
-  const [focusPaste, setFocusPaste] = useState(false);
+  const [startedAgain, setStartedAgain] = useState(false);
+  const tryAgain = useRef<HTMLButtonElement>(null);
 
-  async function review() {
-    setFocusPaste(false);
-    setState({ status: "working" });
+  // A failure moves focus to Try again. If the user is outside the page (the chat list, the menu), focus stays there,
+  // so a failed chat opened from the list does not take it.
+  useEffect(() => {
+    if (chat.status !== "failed") return;
+    const button = tryAgain.current;
+    const focused = document.activeElement;
+    const main = button?.closest("main");
+    if (!main || !focused || focused === document.body || main.contains(focused)) button?.focus();
+  }, [chat.status]);
+
+  function review() {
+    send(chat, "first");
     window.scrollTo({ top: 0 });
-    const outcome = await requestReview(text);
-    setState(
-      outcome.ok ? { status: "done", result: outcome.result } : { status: "failed", message: outcome.message },
-    );
-  }
-
-  function changeText(next: string) {
-    setText(next);
-    setState({ status: "editing" });
   }
 
   function startAgain() {
-    setFocusPaste(true);
-    setState({ status: "editing" });
+    dispatch({ type: "startAgain", id });
+    setStartedAgain(true);
     window.scrollTo({ top: 0 });
   }
+
+  const markSeen = useCallback(() => dispatch({ type: "seen", id }), [dispatch, id]);
 
   return (
     <>
@@ -65,19 +77,19 @@ export function ReviewApp() {
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)]">
-        {state.status === "failed" && (
+        {chat.status === "failed" && (
           <div
             role="alert"
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 lg:col-span-2"
           >
             <p className="flex min-w-0 items-start gap-2 break-words text-ink">
               <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-destructive" />
-              <span className="min-w-0">{state.message}</span>
+              <span className="min-w-0">{chat.error}</span>
             </p>
             <button
+              ref={tryAgain}
               type="button"
               onClick={review}
-              autoFocus
               className="flex min-h-11 items-center gap-2 rounded-lg border bg-card px-4 text-sm font-semibold text-primary outline-none hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
             >
               <RotateCcw aria-hidden="true" className="size-4" />
@@ -85,19 +97,31 @@ export function ReviewApp() {
             </button>
           </div>
         )}
-        {(state.status === "editing" || state.status === "failed") && (
+        {(chat.status === "editing" || chat.status === "failed") && (
           <>
             <PasteBox
-              text={text}
-              onChange={changeText}
+              text={chat.text}
+              onChange={(text) => dispatch({ type: "setText", id, text })}
               onReview={review}
-              autoFocus={focusPaste && state.status === "editing"}
+              autoFocus={(focusPaste || startedAgain) && chat.status === "editing"}
             />
             <EmptyResults />
           </>
         )}
-        {state.status === "working" && <LoadingView text={text} />}
-        {state.status === "done" && <ResultView result={state.result} onStartAgain={startAgain} onRetry={review} />}
+        {chat.status === "working" && <LoadingView text={chat.text} />}
+        {isDone(chat) && (
+          <ResultView
+            key={`${chat.id}:${chat.round}`}
+            chat={chat}
+            onDraft={(action) => dispatch({ type: "draft", id, action })}
+            onTab={(tab) => dispatch({ type: "setTab", id, tab })}
+            onReplyChange={(text) => dispatch({ type: "setReply", id, text })}
+            onSendReply={() => send(chat, "reply")}
+            onSeen={markSeen}
+            onStartAgain={startAgain}
+            onRetry={() => send(chat, "again")}
+          />
+        )}
       </div>
 
       <p className="mt-8 flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm text-[#5d6c82]">

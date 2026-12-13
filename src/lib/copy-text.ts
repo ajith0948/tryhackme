@@ -25,9 +25,12 @@ export function checklistText(draft: Draft): string {
   return ["DELIVERABLES CHECKLIST", lines.join("\n")].join("\n\n");
 }
 
-/** The questions, ready to send. Empty when there are none. */
-export function questionsText(draft: Draft): string {
+/** The questions, ready to send. Empty when there are none. `followUp` is for questions after the client's reply. */
+export function questionsText(draft: Draft, followUp = false): string {
   if (draft.questions.length === 0) return "";
   const numbered = draft.questions.map((question, index) => `${index + 1}. ${question.text}`);
-  return ["Hi! A few quick questions before I start:", numbered.join("\n"), "Thank you!"].join("\n\n");
+  const opening = followUp
+    ? "Thanks for your answers! A few more questions before I start:"
+    : "Hi! A few quick questions before I start:";
+  return [opening, numbered.join("\n"), "Thank you!"].join("\n\n");
 }
