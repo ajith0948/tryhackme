@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle, Plus, Trash2 } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { chatStatusLine, chatTitle, type Chat } from "@/lib/chats";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +22,30 @@ interface ChatListProps {
 /** The sidebar's New chat button and the list of chats, newest first. The list scrolls on its own when it is long. */
 export function ChatList({ chats, currentId, onNew, onOpen, onDelete }: ChatListProps) {
   const newButton = useRef<HTMLButtonElement>(null);
+  const scroller = useRef<HTMLElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  // True while some of the list is hidden below: a fade at the bottom then says "more below".
+  const [moreBelow, setMoreBelow] = useState(false);
+  // True once the list is scrolled down: a fade at the top then says "more above".
+  const [moreAbove, setMoreAbove] = useState(false);
+
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box || !list.current) return;
+    const check = () => {
+      setMoreBelow(box.scrollTop + box.clientHeight < box.scrollHeight - 2);
+      setMoreAbove(box.scrollTop > 2);
+    };
+    // Fires once at the start, then whenever the box or the list changes size (a chat added or deleted).
+    const sizes = new ResizeObserver(check);
+    sizes.observe(box);
+    sizes.observe(list.current);
+    box.addEventListener("scroll", check, { passive: true });
+    return () => {
+      sizes.disconnect();
+      box.removeEventListener("scroll", check);
+    };
+  }, []);
 
   function remove(chat: Chat, index: number) {
     const rest = chats.filter((other) => other.id !== chat.id);
@@ -32,33 +56,50 @@ export function ChatList({ chats, currentId, onNew, onOpen, onDelete }: ChatList
   }
 
   return (
-    <div className="mt-8 flex min-h-48 flex-1 flex-col">
+    <div className="mt-6 flex min-h-48 flex-1 flex-col">
       <button
         ref={newButton}
         type="button"
         onClick={onNew}
-        className="flex min-h-11 w-full shrink-0 items-center gap-2.5 rounded-xl bg-brand-soft px-3 text-sm font-semibold text-primary outline-none transition-colors hover:bg-brand/15 focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-11 w-full shrink-0 items-center gap-2.5 rounded-xl bg-brand-soft px-3 text-sm font-semibold text-primary outline-none transition-colors hover:bg-brand/15 hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Plus aria-hidden="true" className="size-[18px]" />
         New chat
       </button>
 
-      <p id="chats-label" className="mt-6 px-3 text-xs font-bold tracking-[0.14em] text-[#5d6c82] uppercase">
+      {/* Names the list for screen readers, so it is real text: 14px, not a tiny caps label. */}
+      <p id="chats-label" className="mt-5 px-3 text-sm font-semibold text-muted-foreground">
         Chats
       </p>
-      <nav aria-labelledby="chats-label" className="-mx-1 mt-2 min-h-0 flex-1 overflow-y-auto px-1 py-1">
-        <ul className="flex flex-col gap-1">
-          {chats.map((chat, index) => (
-            <ChatRow
-              key={chat.id}
-              chat={chat}
-              current={chat.id === currentId}
-              onOpen={() => onOpen(chat)}
-              onDelete={() => remove(chat, index)}
-            />
-          ))}
-        </ul>
-      </nav>
+      <div className="relative mt-1.5 flex min-h-0 flex-1 flex-col">
+        <nav ref={scroller} aria-labelledby="chats-label" className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1">
+          <ul ref={list} className="flex flex-col gap-1">
+            {chats.map((chat, index) => (
+              <ChatRow
+                key={chat.id}
+                chat={chat}
+                current={chat.id === currentId}
+                onOpen={() => onOpen(chat)}
+                onDelete={() => remove(chat, index)}
+              />
+            ))}
+          </ul>
+        </nav>
+        <div
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 top-0 h-8 bg-linear-to-b from-card to-transparent transition-opacity",
+            moreAbove ? "opacity-100" : "opacity-0",
+          )}
+        />
+        <div
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-b from-transparent to-card transition-opacity",
+            moreBelow ? "opacity-100" : "opacity-0",
+          )}
+        />
+      </div>
     </div>
   );
 }
@@ -77,13 +118,17 @@ function ChatRow({ chat, current, onOpen, onDelete }: ChatRowProps) {
   const unseen = chat.round > chat.seenRound;
 
   return (
-    <li className={cn("group flex items-center gap-1 rounded-xl transition-colors", current ? "bg-brand-soft" : "hover:bg-panel")}>
+    <li className={cn("group relative rounded-xl transition-colors", current ? "bg-brand-soft" : "hover:bg-panel")}>
       <button
         id={chatRowId(chat.id)}
         type="button"
         aria-current={current ? "true" : undefined}
         onClick={onOpen}
-        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-xl py-2 pr-1 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(
+          "flex min-h-11 w-full min-w-0 flex-col justify-center rounded-xl py-2 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          // The title gets the whole width. Room is kept for the delete button only while it shows.
+          "pr-12 pointer-fine:pr-3 pointer-fine:group-focus-within:pr-12 pointer-fine:group-hover:pr-12",
+        )}
       >
         <span className="flex w-full min-w-0 items-center gap-2">
           <span title={title} className={cn("truncate text-sm", current ? "font-semibold text-primary" : "font-medium text-ink")}>
@@ -91,7 +136,7 @@ function ChatRow({ chat, current, onOpen, onDelete }: ChatRowProps) {
           </span>
           {unseen && (
             <>
-              <span aria-hidden="true" className="size-2 shrink-0 animate-pop rounded-full bg-brand" />
+              <span aria-hidden="true" title="New result" className="size-2 shrink-0 animate-pop rounded-full bg-brand" />
               <span className="sr-only">, new result</span>
             </>
           )}
@@ -106,7 +151,7 @@ function ChatRow({ chat, current, onOpen, onDelete }: ChatRowProps) {
         aria-label={`Delete chat: ${title}`}
         onClick={onDelete}
         className={cn(
-          "grid size-11 shrink-0 place-items-center rounded-xl text-muted-foreground outline-none transition-opacity hover:bg-card hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring",
+          "absolute inset-y-0 right-0 my-auto grid size-11 place-items-center rounded-xl text-muted-foreground outline-none transition-opacity hover:bg-card hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring",
           // With a mouse it shows on hover or focus. On touch screens there is no hover, so it always shows.
           "pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100",
         )}

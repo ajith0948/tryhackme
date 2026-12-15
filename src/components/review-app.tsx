@@ -17,6 +17,11 @@ interface ReviewAppProps {
   send(chat: Chat, kind: SendKind): void;
   /** Put the cursor in the paste box when it appears (after New chat). */
   focusPaste: boolean;
+  /**
+   * False while another page (How it works, About) is shown. This page stays mounted but hidden, so a result that
+   * arrives meanwhile is announced and marked seen only when the page is shown again.
+   */
+  visible?: boolean;
 }
 
 type DoneChat = Chat & { result: ReviewResult; draft: Draft };
@@ -26,7 +31,7 @@ function isDone(chat: Chat): chat is DoneChat {
 }
 
 /** The workspace page for one chat: a heading, then two cards side by side (one column on a phone). */
-export function ReviewApp({ chat, dispatch, send, focusPaste }: ReviewAppProps) {
+export function ReviewApp({ chat, dispatch, send, focusPaste, visible = true }: ReviewAppProps) {
   const { id } = chat;
   // After "Start again" the cursor goes back into the box. On the first visit it must not, or phones open the keyboard.
   const [startedAgain, setStartedAgain] = useState(false);
@@ -59,7 +64,7 @@ export function ReviewApp({ chat, dispatch, send, focusPaste }: ReviewAppProps) 
     <>
       <div className="mb-8 flex animate-fade-up flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="flex items-center gap-2 text-xs font-bold tracking-[0.14em] text-[#5d7299]">
+          <p className="flex items-center gap-2 text-sm font-bold tracking-[0.14em] text-[#5d7299]">
             <span aria-hidden="true" className="size-2 rounded-full bg-brand" />
             YOUR WORKSPACE
           </p>
@@ -113,6 +118,7 @@ export function ReviewApp({ chat, dispatch, send, focusPaste }: ReviewAppProps) 
           <ResultView
             key={`${chat.id}:${chat.round}`}
             chat={chat}
+            visible={visible}
             onDraft={(action) => dispatch({ type: "draft", id, action })}
             onTab={(tab) => dispatch({ type: "setTab", id, tab })}
             onReplyChange={(text) => dispatch({ type: "setReply", id, text })}

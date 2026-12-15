@@ -58,6 +58,7 @@ soon* or *dry clean*.
 | Unclear: deadline | No exact date given. |
 | Unclear: look | People can picture this differently. |
 | Unclear: budget | No exact amount given. |
+| Unclear: content with no one named | It does not say who does this. |
 | Unclear: anything else | This could be read more than one way. |
 | Quick check, Unclear | Mentioned, but the quick check cannot confirm it. |
 | Quick check, Missing | No matching words found. It may be stated in other words. |
@@ -183,6 +184,20 @@ zyada, se pehle, ke andar, tak, kulla, ku mela, munnadi*, an amount per somethin
 monthly, each, /month*) or *+* comes straight after the quote, stretch the quote to include it (up to three after
 it). "5000" must never be stated when the client wrote "under 5000", "5000 max" or "Rs 2000 per page".
 
+**The hedge stays in the quote.** An Unclear deadline, size or budget point whose hedge word (the words above) sits
+just outside its quote takes that word in, so the card and the question show "around 15,000 rupees", not
+"15,000 rupees". The new quote is still cut from the message, stays in the same sentence, and never reaches into
+hidden contact details. Its label does not change. If its title holds a number, the title becomes the new quote.
+*Around* or *roughly* after the quote is left out when another word follows ("15,000 rupees around December").
+
+**Names after a count.** A Confirmed size quote followed by *:*, a dash or brackets and a plain list of short names
+takes the list in ("three pages: Home, Timetable and Contact", "3 pages (Home, Menu and Contact)"). Only when the list has no digits and none of *etc, more,
+others, or, maybe, like, any, also*, no name is longer than 4 words, the quote has no vague word or clause signal, and
+the count (if the quote has one) matches the number of names. Otherwise the quote stays as it was.
+
+**Said once, listed once.** When a quote made longer by one of these two rules covers another point with the same
+decision and label ("15,000 rupees" and "around 15,000 rupees"), only the longer one is kept and counted.
+
 ## 7. Title check
 
 **A Confirmed deadline, size or budget point always uses its quote as the title**, with a capital first letter.
@@ -199,6 +214,16 @@ deadline, date, launch, budget, look, feel, style, business, name, audience, loc
 **Who does what must not be swapped.** For content and hosting points, *client, will, supplies, provides, sends*
 and *gives* are neutral only when the quote contains *I, I'll, we, we'll, my* or *our*. When a
 content or hosting title fails for any reason, it becomes `The client said "<quote>"`.
+
+**A content point must say who.** A Confirmed content quote needs *I, we, us, my, our, you*, a word like *will, by,
+from, send, provide, make, write, give, share, client*, or a name with 's. The same in Hindi and Tamil: *hum, mera,
+aap, naan, naanga*, or a verb such as *denge, bhejunga, anuppuren*. Words in another alphabet cannot be checked, so
+the AI's label stands. "the logo" alone does not say who makes it, so the point is Unclear, with the reason "It does not
+say who does this." It is checked after the clause check and before the evidence check.
+
+**A title must not leave out half of a job.** A Confirmed content title that names no one fails when its quote does
+name someone: "Make the logo" for "nephew will make the logo" becomes `The client said "nephew will make the logo"`.
+A Confirmed ordering-upkeep, booking-timetable or blog-who title that leaves out the job ("My son") becomes the quote.
 
 ## 8. Order of checks for each AI point
 
@@ -218,7 +243,10 @@ content or hosting title fails for any reason, it becomes `The client said "<quo
    deadline, then the list goes on (all in section 6). Any fails: Unclear. Then limits are kept.
 7. Title check.
 
-An Unclear point keeps the AI's full quote, and is never an exclusion.
+The category of every point comes from its decision (section 9), never from the AI. An Unclear quote may then take in
+its hedge word (section 6).
+
+An Unclear point keeps the AI's full quote (apart from that hedge word), and is never an exclusion.
 
 Judgement call: when the quote appears more than once in its sentence, we cannot tell which one the AI meant. A
 point that comes out Confirmed stays Confirmed only if every other place also comes out Confirmed, with the same
@@ -293,9 +321,25 @@ look in the whole message, leaving out anything inside a Confirmed exclusion.
 - An Unclear follow-up with no trigger is an `other` point, so no ordering or booking question is invented.
 - A logo the client refuses is not asked for. With nothing Confirmed, a logo job is still recognised.
 - A domain without hosting (or the other way round) leaves the other half Missing and asked. A Confirmed
-  `hosting` quote has the domain when it says *domain* or holds a domain name (*sweetcrumbs.in*, *www.example.com*,
-  *shop.co.in*: names joined by dots, ending in a known ending such as *com, in, net, org, co, io, app, shop*; never
-  part of an email address).
+  `hosting` quote has the domain when it says *domain* (any case) or holds a domain name (*sweetcrumbs.in*,
+  *SweetCrumbs.in*, *www.example.com*, *shop.co.in*: names joined by dots, ending in a known ending such as *com, in,
+  net, org, co, io, app, shop*). The ending must be lowercase, so "hosting.In addition" is not a domain; the names
+  before it may have capitals. Never part of an email address, and never *e.g.*, *Rs. 500* or *Next.js*.
+  **A name counts as the client's own only when the words around it say so.** Never when *hosting, host, server,
+  provider, plan, account, package* or *subscription* comes right after it ("hostinger.in hosting", "Hostinger.com for
+  hosting"). Always when *for* comes right before it, with a hosting word earlier ("hosting for sweetcrumbs.in").
+  Otherwise walk back from the name through at
+  most 4 words of the same sentence (a comma, colon, bracket or full stop ends the walk, and the words before the quote
+  count too). The first of these words decides. Own: *have, has, had, got, own, our, ours, my, mine, bought,
+  registered, purchased, domain*. Hosting company: *host, hosting, hosted, server, provider, plan, company, on,
+  upon, with, from, at, via, through, using, use, used, by*. No such word: not counted. So "We already have
+  sweetcrumbs.in and hosting on hostinger.in" and "Hosting on hostinger.in for sweetcrumbs.in" count, but "We have
+  hosting on hostinger.in", "Our hosting is hostinger.in", "We use hostinger.in for hosting", "Hosting: hostinger.in",
+  "hosting (hostinger.in)", "Hosting provider is Hostinger.com" and "Hosted by Hostinger.com" still ask "Do you
+  already have a domain name?". "Our site is at sweetcrumbs.in" asks too: we ask when unsure.
+  When every Confirmed `hosting` quote only holds such a name and says neither *domain* nor *hosting* ("We pay for
+  hostinger.in"), both halves are asked again. An answer without a name settles it ("Yes, we have both", "My nephew
+  will handle it").
 - An Unclear `deliverable` or `budget` point gets its line and question even when the decision is settled.
   Except: an Unclear `budget` point whose quote ends before a Confirmed `budget` quote starts is answered by that
   amount ("budget is flexible", then the client's reply says "30,000 rupees"), so it gets no line and no question.
@@ -333,14 +377,24 @@ For each field, Confirmed lines first, then open lines, both in checklist order:
 
 ## 12. Building the checklist
 
-One item for each Confirmed, non-exclusion point whose decision is `deliverable` or `purpose` and whose
-category is `deliverables` or `features`. Text is the title, plus in brackets:
+One item for each Confirmed, non-exclusion point whose decision is `deliverable` or `purpose`. Text is the title, plus
+in brackets:
 
-- first deliverable, when size is not settled: `(pages to be confirmed)`, or `(size to be confirmed)`
+- the website (or the first deliverable when none is a website), when size is not settled: `(pages to be confirmed)`, or `(size to be confirmed)`
   when the project is general
 - anything with open follow-ups: `(<names> to be confirmed)`; if both apply, one bracket holds all the names. Names: ordering-payment "payment",
   ordering-delivery "delivery or pickup", booking-payment "payment", login-who "who can sign up". Joined
   as "a and b" or "a, b and c".
+
+When a detail is answered, the answer takes the place of "to be confirmed". Every word comes from a Confirmed
+point, never from an Unclear one or the AI:
+
+- the website, when a Confirmed size quote lists the pages: the names ("Website (Home, Menu, Order, About and
+  Contact)"). A quote like "5 pages: Home, Menu" gives the part after the colon or dash, or inside the brackets.
+- a follow-up in the list above with a Confirmed answer: the client's words in the answer if they are 6 words or
+  fewer, otherwise its title ("Online ordering (UPI, pickup only)").
+- answers come first, then what is still open, after a semicolon: `Online ordering (UPI; delivery or pickup to be
+  confirmed)`. The same answer is not listed twice.
 
 ## 13. Questions
 
@@ -453,6 +507,10 @@ Rules:
 - One point for each idea. "A modern website" is two points: "website" and "modern".
 - "About 5 pages", "before Diwali", "next month" and "like Apple" are unclear.
 - For content, the quote includes who sends it, such as "I'll send the photos".
+- For content, upkeep, hosting and any other job someone has to do, the title says who does it, in the client's
+  words: "Client writes the text", "Nephew makes the logo", "Son keeps items and prices up to date".
+- For size, when the client lists the names, quote the list, such as "Home, Timetable and Contact", not only
+  the number.
 - If two statements disagree, label both unclear.
 - Do not list what is missing. That is worked out later.
 - If the message asks for no work, return no points.

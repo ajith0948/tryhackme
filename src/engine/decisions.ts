@@ -118,22 +118,77 @@ export const WEBSITE_FOR_SURE = wholeWords(`(?:${WEBSITE_WORDS})s?`);
 
 /**
  * A domain name such as "sweetcrumbs.in", "www.example.com" or "shop.co.in": names joined by dots, ending in a
- * known ending. Not inside an email address, and not "e.g.", "Rs. 500" or "Next.js".
+ * known ending written in lowercase (no "i" flag where it is used). Not inside an email address, and not
+ * "e.g.", "Rs. 500", "Next.js" or "hosting.In addition".
  */
 const DOMAIN_ENDINGS =
   "com|net|org|in|co|io|ai|app|dev|info|biz|me|shop|store|online|site|website|xyz|tech|live|cafe|uk|us|ca|au|ae|sg|lk|nz|eu|edu|gov|ac";
 const DOMAIN_NAME =
-  "(?<![\\p{L}\\p{N}@.-])(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?\\.)+" +
+  "(?<![\\p{L}\\p{N}@.-])" +
+  "(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?\\.)+" +
   `(?:${DOMAIN_ENDINGS})(?![\\p{L}\\p{N}@-]|\\.[\\p{L}\\p{N}])`;
 
+/** A word before a name that says the name is the client's own ("have sweetcrumbs.in", "our sweetcrumbs.in"). */
+const OWN_DOMAIN_CUES = new Set([
+  "have", "has", "had", "got", "own", "owns", "our", "ours", "my", "mine", "bought", "registered", "purchased",
+  "domain", "domains",
+]);
+/** A word before a name that says the name is the hosting company ("hosting on hostinger.in"). */
+const HOSTING_COMPANY_CUES = new Set([
+  "host", "hosts", "hosting", "hosted", "server", "servers", "provider", "plan", "company",
+  "on", "upon", "with", "from", "at", "via", "through", "using", "use", "uses", "used", "by",
+]);
+/** Right after a name, on the same line: "hostinger.in hosting", "hostinger.in for hosting", "a hostinger.in account". */
+const HOSTING_COMPANY_AFTER =
+  /^[^\S\r\n]+(?:(?:for|as)[^\S\r\n]+)?(?:(?:the|our|my|a)[^\S\r\n]+)?(?:web[^\S\r\n]*)?(?:hosting|host|servers?|provider|plan|account|package|subscription)(?![\p{L}\p{N}])/iu;
+const WORD_BEFORE = /[\p{L}\p{N}]+/gu;
+const HOSTING_WORDS = wholeWords("host(?:ing|ed)?|servers?");
+
+/**
+ * Judgement call: we ask when unsure. A domain name counts as the client's own only when the words just before
+ * it say so (the cues above), and the words after it do not call it a hosting company. `lead` is the message from
+ * the start of the sentence up to the name, `tail` what follows the name. Walking back from the name, the first cue
+ * decides. "Our hosting is hostinger.in" meets "hosting" first, so that name is the hosting company, and a name with
+ * no cue near it is not counted.
+ */
+function isOwnDomain(lead: string, tail: string): boolean {
+  if (HOSTING_COMPANY_AFTER.test(tail)) return false;
+  // A comma, colon, bracket or full stop ends the stretch of words that belong to the name.
+  const stretch = lead.split(/[,;:()[\]\n\r!?]|\.\s/u).pop() ?? "";
+  const words = (stretch.match(WORD_BEFORE) ?? []).map((w) => w.toLowerCase());
+  // "hosting for sweetcrumbs.in": what is hosted is theirs. "We pay for hostinger.in" does not say that.
+  if (words.at(-1) === "for" && HOSTING_WORDS.test(stretch)) return true;
+  for (const w of words.slice(-4).reverse()) {
+    if (OWN_DOMAIN_CUES.has(w)) return true;
+    if (HOSTING_COMPANY_CUES.has(w)) return false;
+  }
+  return false;
+}
+
+/**
+ * Does a Confirmed hosting quote hold the client's domain? The word "domain" says so, or a domain name that the
+ * words around it call the client's own. `before` and `after` are the message just before and after the quote.
+ */
+function hasDomain(quote: string, before: string, after: string): boolean {
+  if (wholeWords("domains?").test(quote)) return true;
+  const sentenceLead = before.split(/[\n\r]|[.!?]\s/u).pop() ?? "";
+  return [...quote.matchAll(new RegExp(DOMAIN_NAME, "gu"))].some((m) =>
+    isOwnDomain(sentenceLead + quote.slice(0, m.index), quote.slice(m.index + m[0].length) + after),
+  );
+}
+
+/** The quote holds a name such as "hostinger.in", whoever it belongs to. */
+export const hasDomainName = (quote: string) => new RegExp(DOMAIN_NAME, "u").test(quote);
+
 /** Asked one at a time when the client has only one of the two. */
-export const HOSTING_ITEMS: { title: string; question: string; mentions: RegExp }[] = [
-  {
-    title: "Domain name",
-    question: "Do you already have a domain name?",
-    mentions: new RegExp(`${wholeWords("domains?").source}|${DOMAIN_NAME}`, "iu"),
-  },
-  { title: "Hosting", question: "Do you already have hosting?", mentions: wholeWords("host(?:ing|ed)?|servers?") },
+export const HOSTING_ITEMS: {
+  title: string;
+  question: string;
+  /** `before` and `after` are the message just before and after the quote. */
+  mentions: (quote: string, before: string, after: string) => boolean;
+}[] = [
+  { title: "Domain name", question: "Do you already have a domain name?", mentions: hasDomain },
+  { title: "Hosting", question: "Do you already have hosting?", mentions: (quote) => HOSTING_WORDS.test(quote) },
 ];
 
 /** The three things a client may have to supply. */

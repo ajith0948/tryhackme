@@ -37,8 +37,10 @@ import {
   WEBSITE,
   WEBSITE_FOR_SURE,
   WEBSITE_SIZE_TITLE,
+  hasDomainName,
   type FollowUp,
 } from "./decisions";
+import { isList } from "./check";
 import { clauseSignal } from "./clauses";
 import { maskContacts, splitSentences } from "./text";
 
@@ -159,11 +161,23 @@ function study(original: string, points: Point[]) {
   const refusedLogo = exclusions.some((p) => p.decision === "deliverable" && LOGO.test(quoteText(p)));
 
   /** The client named a domain but not hosting, or the other way round. */
+  // The words around a quote tell whether a domain name is the client's own or the hosting company's.
+  const justBefore = (p: Point) => original.slice(Math.max(0, position(p) - 80), position(p));
+  const justAfter = (p: Point) => original.slice(p.quote?.end ?? 0, (p.quote?.end ?? 0) + 40);
   const hostingNamed = HOSTING_ITEMS.filter((item) =>
-    confirmedOf("hosting").some((p) => item.mentions.test(quoteText(p))),
+    confirmedOf("hosting").some((p) => item.mentions(quoteText(p), justBefore(p), justAfter(p))),
   );
   const hostingLeft =
     hostingNamed.length === 1 && type === "website" ? HOSTING_ITEMS.find((item) => item !== hostingNamed[0]) : undefined;
+  /**
+   * The Confirmed hosting points only give names that may be the hosting company's ("hostinger.in"): ask both.
+   * An answer without a name ("Yes, we have both", "My nephew will handle it") settles it.
+   */
+  const hostingUnclear =
+    type === "website" &&
+    hostingNamed.length === 0 &&
+    confirmedOf("hosting").length > 0 &&
+    confirmedOf("hosting").every((p) => hasDomainName(quoteText(p)));
 
   const turnedOff = (d: DecisionId) => {
     const mentions = TURNED_OFF_BY[d];
@@ -188,12 +202,13 @@ function study(original: string, points: Point[]) {
 
   const isMissing = (d: DecisionId) => {
     if (d === "content") return items.length > 0;
-    if (d === "hosting" && hostingLeft) return true;
+    if (d === "hosting" && (hostingLeft || hostingUnclear)) return true;
     return applies(d) && !settled(d) && unclearOf(d).length === 0;
   };
 
   /** Still needs an answer from the client. */
-  const open = (d: DecisionId) => !turnedOff(d) && !settled(d) && (unclearOf(d).length > 0 || applies(d));
+  const open = (d: DecisionId) =>
+    !turnedOff(d) && (d === "hosting" && hostingUnclear ? true : !settled(d) && (unclearOf(d).length > 0 || applies(d)));
 
   return { type, logoOnly, hostingLeft, confirmed, exclusions, unclear, confirmedOf, askedOf, settled, items, isMissing, open };
 }
@@ -261,18 +276,46 @@ function buildBrief(s: Study, missing: Point[]): BriefField[] {
   });
 }
 
+/** The page names in a Confirmed size quote: "Home, Menu and Contact" or "5 pages: Home, Menu and Contact". */
+function pageNames(quote: string): string | null {
+  const text = oneLine(quote).trim();
+  const split = /\s*:\s*|\s+[-–—]\s+|\s*\((?=[^()]*\)$)/u.exec(text);
+  const tail = split ? text.slice(split.index + split[0].length).replace(/\)$/, "") : "";
+  if (tail && isList(tail)) return tail;
+  return isList(text) ? text : null;
+}
+
+/** What a Confirmed answer adds to a checklist item: the client's own short words, else its checked title. */
+const shortAnswer = (p: Point) => (oneLine(quoteText(p)).split(" ").length <= 6 ? oneLine(quoteText(p)) : p.title);
+
+/**
+ * Every word in the checklist comes from a Confirmed point: its title, or the client's words in an answer.
+ * A follow-up that is still open shows "to be confirmed", and once it is answered the answer takes its place.
+ */
 function buildChecklist(s: Study): ChecklistItem[] {
-  const firstDeliverable = s.confirmedOf("deliverable")[0];
+  // Pages belong to the website, even when the client names a logo first.
+  const deliverables = s.confirmedOf("deliverable");
+  const website = s.type === "website" ? deliverables.find((p) => WEBSITE.test(quoteText(p))) : undefined;
+  const sized = website ?? deliverables[0];
+  const pages =s.type === "website" ? s.confirmedOf("size").map((p) => pageNames(quoteText(p))).find(Boolean) : null;
   return s.confirmed
     .filter((p) => p.decision === "deliverable" || p.decision === "purpose")
-    .filter((p) => p.category === "deliverables" || p.category === "features")
     .map((p, i) => {
       const names: string[] = [];
-      if (p === firstDeliverable && !s.settled("size")) names.push(s.type === "website" ? "pages" : "size");
+      const known: string[] = [];
+      if (p === sized && !s.settled("size")) names.push(s.type === "website" ? "pages" : "size");
+      if (p === sized && pages) known.push(pages);
       for (const [followUp, name] of Object.entries(CHECKLIST_NAMES) as [FollowUp, string][]) {
-        if (mentionsTrigger(followUp, p) && s.open(followUp) && !names.includes(name)) names.push(name);
+        if (!mentionsTrigger(followUp, p)) continue;
+        if (s.open(followUp)) {
+          if (!names.includes(name)) names.push(name);
+        } else {
+          known.push(...s.confirmedOf(followUp).map(shortAnswer));
+        }
       }
-      const bracket = names.length > 0 ? ` (${listed(names)} to be confirmed)` : "";
+      const unique = known.filter((k, at) => known.findIndex((o) => o.toLowerCase() === k.toLowerCase()) === at);
+      const parts = [unique.join(", "), names.length > 0 ? `${listed(names)} to be confirmed` : ""].filter(Boolean);
+      const bracket = parts.length > 0 ? ` (${parts.join("; ")})` : "";
       return { id: `c${i + 1}`, text: `${p.title}${bracket}`, quote: quoteText(p) };
     });
 }

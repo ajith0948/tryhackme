@@ -91,15 +91,48 @@ test("the whole journey: paste, review, edit, copy", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByText("added by you")).toBeVisible();
 
-  await page.getByRole("button", { name: "Copy questions", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+  // The verdict card holds the main button. It shows "Copied" for a moment but keeps its name for screen readers.
+  const verdict = page.getByRole("region", { name: "Not ready yet" });
+  const copyQuestions = verdict.getByRole("button", { name: "Copy questions", exact: true });
+  await copyQuestions.click();
+  await expect(copyQuestions).toContainText("Copied");
   const copied = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
   expect(copied.startsWith("Hi! A few quick questions")).toBe(true);
   expect(copied.endsWith("Thank you!")).toBe(true);
 
-  await page.getByRole("button", { name: "Copy brief", exact: true }).click();
+  // The copy bar above the tabs copies the brief with the user's edit.
+  await page.locator("#copy-brief").click();
+  await expect(page.locator("#copy-brief")).toContainText("Copied");
+  await expect(page.locator("#copy-brief")).toHaveAccessibleName("Copy brief");
   const brief = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
   expect(brief).toContain("- Online shop (added by us, please confirm)");
+});
+
+test("the first review says what to do next, and the reply box waits behind one button", async ({ page }) => {
+  await reviewBakery(page);
+  const verdict = page.getByRole("region", { name: "Not ready yet" });
+  await expect(verdict).toContainText(
+    "Ask these 7 questions first. When the client answers, paste their reply under their message.",
+  );
+  // The first 3 questions, then how many more.
+  await expect(verdict.getByRole("heading", { name: "Still to ask", exact: true })).toBeVisible();
+  await expect(verdict.locator("ol > li")).toHaveText(EXPECTED_BAKERY.questions.slice(0, 3).map((question, index) => `${index + 1}. ${question.text}`));
+  await expect(verdict.getByText("and 4 more", { exact: true })).toBeVisible();
+  await expect(verdict.getByText("Answered in the reply")).toHaveCount(0);
+
+  await expect(page.getByRole("textbox", { name: "Client replied?" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Client replied? Add their reply", exact: true }).click();
+  const reply = page.getByRole("textbox", { name: "Client replied?" });
+  await expect(reply).toBeFocused();
+  await expect(page.getByText("Tip: answers in full sentences work best.")).toBeVisible();
+
+  // Too short to be an answer: said plainly, and Update review stays off.
+  await reply.fill("ok thanks");
+  await expect(page.getByText("This doesn't look like an answer yet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Update review", exact: true })).toBeDisabled();
+  await reply.fill("We need it live by 1 November 2026.");
+  await expect(page.getByText("This doesn't look like an answer yet.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Update review", exact: true })).toBeEnabled();
 });
 
 test("the review fails: the text is still there and Try again works", async ({ page }) => {
@@ -132,7 +165,8 @@ test("copying is blocked: the text appears in a box to copy by hand", async ({ p
   await page.evaluate(() => {
     navigator.clipboard.writeText = () => Promise.reject(new Error("blocked"));
   });
-  await page.getByRole("button", { name: "Copy questions", exact: true }).click();
+  // The copy bar's button (the verdict card has one too).
+  await page.locator("#copy-questions").click();
   await expect(page.getByText("Copying is blocked here. Select the text below and copy it.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: /text to copy/ })).toHaveValue(/^Hi! A few quick questions/);
 });

@@ -8,8 +8,8 @@
  * whole conversation is reviewed again. The engine only ever sees plain text, so the turns are joined with a blank
  * line. Every quote still points at the client's real words, because `result.original` is exactly the joined text.
  */
-import { MAX_CHARS, type Point, type ReviewResult } from "@/contract";
-import { createDraft, draftReducer, type Draft, type DraftAction } from "@/lib/draft";
+import { DECISION_IDS, MAX_CHARS, type DecisionId, type Point, type ReviewResult } from "@/contract";
+import { createDraft, draftReducer, type Draft, type DraftAction, type DraftQuestion } from "@/lib/draft";
 import type { ReviewOutcome } from "@/lib/review-client";
 
 export type ChatStatus = "editing" | "working" | "failed" | "done";
@@ -128,10 +128,11 @@ export function replyFits(chat: Chat): boolean {
   return requestText(chat, "reply").length <= MAX_CHARS;
 }
 
-// A greeting word must end at a word boundary ("Hiring" is not "Hi"), and "Dear …" counts only up to its comma or
-// full stop, so "Dear sir I need a website" keeps its words.
+// A greeting word must end at a word boundary ("Hiring" is not "Hi"). "Hi sir", "Hello sir/madam" and "Hello team" go
+// together. "Dear …" counts only when 1 to 3 words stand before its comma or full stop ("Dear Ajith,"), so "Dear sir I
+// need a website. It must have 5 pages." keeps its words.
 const GREETING =
-  /^(?:(?:hi+|hello|hey|hai|good\s+(?:morning|afternoon|evening))\b(?:\s+there\b)?[\s,!.:;-]*|dear\s+[^,!.\n]{1,30}[,!.:;]\s*)+/i;
+  /^(?:(?:hi+|hello|hey|hai|good\s+(?:morning|afternoon|evening))\b(?:\s+(?:there|team|(?:sir|madam)(?:\s*\/\s*(?:sir|madam))?)(?![\w'’]))?[\s,!.:;-]*|dear\s+[^\s,!.:;]+(?:\s+[^\s,!.:;]+){0,2}[,!.:;]\s*)+/i;
 const TITLE_LENGTH = 40;
 
 /** A short name for the sidebar: the start of the first message, without a greeting. */
@@ -208,6 +209,90 @@ export function answeredLater(chat: Chat): Set<string> {
     if (confirmedTurns.some((c) => c.decision === p.decision && c.turn > turn)) ids.add(p.id);
   }
   return ids;
+}
+
+/** Plain names for what a decision is about, for the "Answered in the reply" list. */
+const TOPIC: Record<DecisionId, string> = {
+  deliverable: "What you deliver",
+  purpose: "What it must do",
+  "ordering-payment": "Payment",
+  "ordering-delivery": "Delivery or pickup",
+  "ordering-upkeep": "Updates",
+  "booking-payment": "Booking payment",
+  "booking-timetable": "Booking times",
+  "login-who": "Who can sign up",
+  "blog-who": "Who writes the blog",
+  size: "How many",
+  deadline: "Deadline",
+  content: "Content",
+  done: "When it counts as finished",
+  look: "Look and feel",
+  budget: "Budget",
+  hosting: "Domain and hosting",
+  other: "Other details",
+};
+
+export function topicName(decision: DecisionId, projectType: ReviewResult["projectType"]): string {
+  return decision === "size" && projectType === "website" ? "Pages" : TOPIC[decision];
+}
+
+/** One Confirmed point in a row: its title, and the client's own words, which tell whether the title starts a sentence. */
+export interface AnsweredItem {
+  text: string;
+  quote: string;
+}
+
+export interface AnsweredTopic {
+  decision: DecisionId;
+  topic: string;
+  /** What the client wants on this topic, e.g. "UPI". */
+  items: AnsweredItem[];
+  /** What the client does not want on this topic, e.g. "Delivery". */
+  excluded: AnsweredItem[];
+}
+
+export interface ReplySummary {
+  /** What the newest reply confirmed, one entry per topic, in checklist order. Empty before any reply. */
+  answered: AnsweredTopic[];
+  /** The questions still to ask: the list, or "More questions" when the user emptied the list. */
+  toAsk: DraftQuestion[];
+}
+
+/**
+ * The topic of a row. Domain and hosting share one decision: while a question about one of them is still to ask, the
+ * row must not say that one is settled. The engine's question says which half is open. When it asks about both (the
+ * reply only named "hostinger.in", which may be either), the row says so.
+ */
+function rowTopic(decision: DecisionId, chat: Chat & { result: ReviewResult }, toAsk: DraftQuestion[]): string {
+  const topic = topicName(decision, chat.result.projectType);
+  if (decision !== "hosting") return topic;
+  const open = [...chat.result.questions, ...chat.result.moreQuestions]
+    .filter((q) => q.decisions.includes("hosting") && toAsk.some((shown) => shown.id === q.id))
+    .map((q) => q.text)
+    .join(" ");
+  if (open === "") return topic;
+  if (!/domain/i.test(open)) return "Domain";
+  return /hosting/i.test(open) ? "Domain or hosting" : "Hosting";
+}
+
+/** The whole answer to "what did the reply settle, and what is left?", in plain words. */
+export function replySummary(chat: Chat & { result: ReviewResult; draft: Draft }): ReplySummary {
+  const { questions, moreQuestions } = chat.draft;
+  const toAsk = questions.length > 0 ? questions : moreQuestions;
+  const groups = new Map<DecisionId, { items: AnsweredItem[]; excluded: AnsweredItem[] }>();
+  for (const point of fromLatestReply(chat).confirmed) {
+    const group = groups.get(point.decision) ?? { items: [], excluded: [] };
+    const list = point.exclusion ? group.excluded : group.items;
+    if (!list.some((item) => item.text === point.title)) {
+      list.push({ text: point.title, quote: point.quote?.text ?? point.title });
+    }
+    groups.set(point.decision, group);
+  }
+  const answered = DECISION_IDS.filter((d) => groups.has(d)).map((decision) => {
+    const { items, excluded } = groups.get(decision)!;
+    return { decision, topic: rowTopic(decision, chat, toAsk), items, excluded };
+  });
+  return { answered, toAsk };
 }
 
 /** One short line for the sidebar under the chat's title. */
@@ -291,7 +376,12 @@ export function chatsReducer(state: ChatsState, action: ChatsAction): ChatsState
           : chat,
       );
     case "setReply":
-      return update(state, action.id, (chat) => (chat.updating ? chat : { ...chat, reply: action.text, updateError: null }));
+      return update(state, action.id, (chat) =>
+        chat.updating
+          ? chat
+          : // Typing a reply wipes only a failed reply's message. The reason a Try again failed stays until it is tried again.
+            { ...chat, reply: action.text, updateError: chat.updateKind === "reply" ? null : chat.updateError },
+      );
     case "setTab":
       return update(state, action.id, (chat) => ({ ...chat, tab: action.tab }));
     case "draft":

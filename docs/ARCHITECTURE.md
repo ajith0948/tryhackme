@@ -26,7 +26,9 @@ It never marks anything Confirmed.
 The screen can hold several chats at once, listed on the left, and a chat can go on with the client's reply.
 Chats live in the page's memory (React state) only: nothing is stored, so refreshing the tab clears them. A reply
 is just more of the client's text: the screen sends the first message and each reply joined with a blank line, and
-the engine reviews that text as usual, so every quote still points at the client's own words. The details and the
+the engine reviews that text as usual, so every quote still points at the client's own words. The engine knows
+nothing about chats: what the reply settled (`replySummary`, `answeredLater` in `src/lib/chats.ts`) is worked out
+on the screen from the result, and the verdict's words live in `src/lib/verdict-words.ts`. The details and the
 exact words on screen are in [CHATS.md](CHATS.md).
 
 ## The stack

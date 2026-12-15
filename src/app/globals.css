@@ -92,7 +92,8 @@
   --card-foreground: #202939;
   --popover: #ffffff;
   --popover-foreground: #202939;
-  --primary: #2f6bdf;
+  /* #2d69df, not the old #2f6bdf: blue text on --color-brand-soft is 4.53:1 (was 4.43), white on it 5.00:1. */
+  --primary: #2d69df;
   --primary-foreground: #ffffff;
   --secondary: #eef4ff;
   --secondary-foreground: #2858b8;
@@ -110,6 +111,24 @@
 /* Text is never below 14px, and sonner's own toast text is 13px. */
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
   font-size: 14px;
+}
+
+/* The toast's Undo button: sonner draws it as a tiny black pill (24px tall, 12px text). Make it a real button. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button][data-action] {
+  height: auto;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: calc(var(--radius) * 1.4);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 14px;
+  font-weight: 600;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button][data-action]:hover {
+  background: var(--secondary-foreground);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button][data-action]:focus-visible {
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ring);
 }
 
 @layer base {

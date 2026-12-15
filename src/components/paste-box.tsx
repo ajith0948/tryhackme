@@ -44,7 +44,7 @@ export function PasteBox({ text, onChange, onReview, autoFocus = false }: PasteB
       className="lg:sticky lg:top-6 lg:self-start"
     >
       <div className="space-y-4 px-5 py-6 sm:px-6">
-        <label htmlFor="client-message" className="block text-xs font-bold tracking-[0.1em] text-[#5d6c82]">
+        <label htmlFor="client-message" className="block text-sm font-bold tracking-[0.1em] text-[#5d6c82]">
           MESSAGE OR CHAT
         </label>
         <textarea

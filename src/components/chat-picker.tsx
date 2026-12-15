@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { chatStatusLine, chatTitle, type Chat } from "@/lib/chats";
 
 export const CHAT_PICKER_ID = "chat-picker";
+const STATUS_ID = "chat-picker-status";
 
 interface ChatPickerProps {
   chats: Chat[];
@@ -13,18 +14,24 @@ interface ChatPickerProps {
   onDelete(chat: Chat): void;
 }
 
+/** "{title} · {status}", with a dot in front when a result came in that the user has not seen. */
 function optionText(chat: Chat): string {
   const status = chatStatusLine(chat);
-  return status === "" ? chatTitle(chat) : `${chatTitle(chat)} · ${status}`;
+  const text = status === "" ? chatTitle(chat) : `${chatTitle(chat)} · ${status}`;
+  return chat.round > chat.seenRound ? `• ${text}` : text;
 }
 
-/** On a phone there is no sidebar: a plain select to switch chats, New chat, and Delete this chat. */
+/**
+ * On a phone there is no sidebar. The Chat select gets a whole row, so the title has room, with the open chat's
+ * status under it. New chat and Delete this chat sit on the row below.
+ */
 export function ChatPicker({ chats, activeId, onNew, onOpen, onDelete }: ChatPickerProps) {
   const active = chats.find((chat) => chat.id === activeId);
+  const status = active ? chatStatusLine(active) : "";
 
   return (
-    <div className="flex items-end gap-2">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-col gap-3">
+      <div>
         <label htmlFor={CHAT_PICKER_ID} className="mb-1 block px-1 text-sm font-medium text-ink">
           Chat
         </label>
@@ -32,6 +39,7 @@ export function ChatPicker({ chats, activeId, onNew, onOpen, onDelete }: ChatPic
         <select
           id={CHAT_PICKER_ID}
           value={activeId}
+          aria-describedby={status === "" ? undefined : STATUS_ID}
           onChange={(event) => {
             const chat = chats.find((other) => other.id === event.target.value);
             if (chat) onOpen(chat);
@@ -44,23 +52,31 @@ export function ChatPicker({ chats, activeId, onNew, onOpen, onDelete }: ChatPic
             </option>
           ))}
         </select>
+        {status !== "" && (
+          <p id={STATUS_ID} className="mt-1 truncate px-1 text-sm text-muted-foreground">
+            {status}
+          </p>
+        )}
       </div>
-      <button
-        type="button"
-        onClick={onNew}
-        className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-brand-soft px-3 text-sm font-semibold text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <Plus aria-hidden="true" className="size-4" />
-        New chat
-      </button>
-      <button
-        type="button"
-        aria-label="Delete this chat"
-        onClick={() => active && onDelete(active)}
-        className="grid size-11 shrink-0 place-items-center rounded-xl border bg-card text-muted-foreground outline-none hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <Trash2 aria-hidden="true" className="size-4" />
-      </button>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onNew}
+          className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-soft px-3 text-sm font-semibold text-primary outline-none hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          New chat
+        </button>
+        <button
+          type="button"
+          aria-label="Delete this chat"
+          onClick={() => active && onDelete(active)}
+          className="flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border bg-card px-4 text-sm font-semibold text-muted-foreground outline-none hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Trash2 aria-hidden="true" className="size-4" />
+          Delete
+        </button>
+      </div>
     </div>
   );
 }

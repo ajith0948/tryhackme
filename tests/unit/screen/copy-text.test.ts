@@ -73,9 +73,19 @@ describe("checklistText", () => {
 
 describe("questionsText", () => {
   test("the questions are ready to send", () => {
-    const text = questionsText({ ...start, questions: start.questions.slice(1, 2) });
+    const text = questionsText({ ...start, questions: start.questions.slice(1, 3) });
     expect(text).toBe(
-      "Hi! A few quick questions before I start:\n\n1. Which pages do you need? A list of page names is enough.\n\nThank you!",
+      `Hi! A few quick questions before I start:\n\n1. ${start.questions[1].text}\n2. ${start.questions[2].text}\n\nThank you!`,
+    );
+  });
+
+  test("one question is sent without a number, and the opening says one", () => {
+    const only = { ...start, questions: start.questions.slice(1, 2) };
+    expect(questionsText(only)).toBe(
+      "Hi! One quick question before I start:\n\nWhich pages do you need? A list of page names is enough.\n\nThank you!",
+    );
+    expect(questionsText(only, true)).toBe(
+      "Thanks for your answers! One more question before I start:\n\nWhich pages do you need? A list of page names is enough.\n\nThank you!",
     );
   });
 

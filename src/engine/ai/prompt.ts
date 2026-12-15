@@ -41,6 +41,10 @@ Rules:
 - One point for each idea. "A modern website" is two points: "website" and "modern".
 - "About 5 pages", "before Diwali", "next month" and "like Apple" are unclear.
 - For content, the quote includes who sends it, such as "I'll send the photos".
+- For content, upkeep, hosting and any other job someone has to do, the title says who does it, in the client's
+  words: "Client writes the text", "Nephew makes the logo", "Son keeps items and prices up to date".
+- For size, when the client lists the names, quote the list, such as "Home, Timetable and Contact", not only
+  the number.
 - If two statements disagree, label both unclear.
 - Do not list what is missing. That is worked out later.
 - If the message asks for no work, return no points.`;

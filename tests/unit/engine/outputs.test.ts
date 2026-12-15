@@ -375,6 +375,41 @@ describe("what is not asked, and what still is", () => {
     },
   );
 
+  test.each([
+    "Our domain is sweetcrumbs.in",
+    "We already have sweetcrumbs.in and hosting on hostinger.in",
+    "Hosting on hostinger.in for sweetcrumbs.in",
+  ])("%s counts as having a domain", (words) => {
+    const r = build(`Need a website. We need hosting. ${words}.`, [
+      ["website", "deliverable"],
+      ["need hosting", "hosting"],
+      [words, "hosting"],
+    ]);
+    expect(textOf(r)).not.toMatch(/domain name/i);
+    expect(missing(r)).not.toContain("hosting");
+  });
+
+  // The name after "on", "with" and the like is the hosting company, not the client's own domain.
+  // Only a lowercase ending counts, so a missing space before a new sentence is not a domain.
+  test.each([
+    "We have hosting on hostinger.in",
+    "Hosting with GoDaddy.com",
+    "We need hosting.In addition",
+    "Hosting From hostinger.in",
+    "Hosted at hostinger.in",
+    "Hosting via www.hostinger.in",
+    "Hosting through hostinger.com",
+    "Hosting using hostinger.in",
+    "Hosted by Hostinger.com",
+  ])("%s still asks for a domain name", (words) => {
+    const r = build(`Need a website. ${words}.`, [
+      ["website", "deliverable"],
+      [words, "hosting"],
+    ]);
+    expect(textOf(r)).toContain("Do you already have a domain name?");
+    expect(r.points.find((p) => p.label === "missing" && p.decision === "hosting")?.title).toBe("Domain name");
+  });
+
   test("the same feature said twice is listed once", () => {
     const r = build("Want online ordering. Ordering is must.", [
       ["online ordering", "purpose"],
@@ -441,4 +476,214 @@ test("quick mode says no matching words were found", () => {
 test("a Confirmed page gives the size its own reason", () => {
   const r = build("A website with a timetable page", [["timetable page", "purpose"]]);
   expect(r.points.find((p) => p.decision === "size")?.reason).toBe("No full list of pages given.");
+});
+
+// ---------------------------------------------------------------------------------------------
+// Review round 1: findings 15 and 23 (engine).
+// ---------------------------------------------------------------------------------------------
+
+describe("review #15: answers take the place of 'to be confirmed' in the checklist", () => {
+  const text = "Need a website for online ordering. Pages: Home, Menu, Order, About and Contact. Pay by UPI, pickup only.";
+
+  test("confirmed pages and answers are listed", () => {
+    const r = build(text, [
+      ["website", "deliverable"],
+      ["online ordering", "purpose"],
+      ["Home, Menu, Order, About and Contact", "size"],
+      ["UPI", "ordering-payment"],
+      ["pickup only", "ordering-delivery"],
+    ]);
+    expect(r.checklist.map((c) => c.text)).toEqual([
+      "Website (Home, Menu, Order, About and Contact)",
+      "Online ordering (UPI, pickup only)",
+    ]);
+  });
+
+  test("what is still open stays after the answers", () => {
+    const r = build(text, [
+      ["website", "deliverable"],
+      ["online ordering", "purpose"],
+      ["UPI", "ordering-payment"],
+    ]);
+    expect(r.checklist.map((c) => c.text)).toEqual([
+      "Website (pages to be confirmed)",
+      "Online ordering (UPI; delivery or pickup to be confirmed)",
+    ]);
+  });
+
+  test("the page names come from the part after a colon", () => {
+    const r = build("Need a website, 3 pages: Home, Menu and Contact.", [
+      ["website", "deliverable"],
+      ["3 pages: Home, Menu and Contact", "size"],
+    ]);
+    expect(r.checklist.map((c) => c.text)).toEqual(["Website (Home, Menu and Contact)"]);
+  });
+
+  test("an Unclear answer adds nothing", () => {
+    const r = build(text, [
+      ["website", "deliverable"],
+      ["online ordering", "purpose"],
+      ["Home, Menu, Order, About and Contact", "size", unclear],
+      ["UPI", "ordering-payment", unclear],
+    ]);
+    expect(r.checklist.map((c) => c.text)).toEqual([
+      "Website (pages to be confirmed)",
+      "Online ordering (payment and delivery or pickup to be confirmed)",
+    ]);
+  });
+
+  test("a bare count adds no names", () => {
+    const r = build("Need a website, 5 pages.", [
+      ["website", "deliverable"],
+      ["5 pages", "size"],
+    ]);
+    expect(r.checklist.map((c) => c.text)).toEqual(["Website"]);
+  });
+
+  test("a delivery answer is not listed when delivery is turned off", () => {
+    const r = build("Need online ordering, no delivery. UPI only.", [
+      ["online ordering", "purpose"],
+      ["no delivery", "purpose", { exclusion: true, title: "Delivery" }],
+      ["UPI", "ordering-payment"],
+    ]);
+    expect(r.checklist.map((c) => c.text)).toEqual(["Online ordering (UPI)"]);
+  });
+
+  test("the checklist does not depend on the category the point carries", () => {
+    const r = build("Need a website.", [["website", "deliverable", { category: "constraints" }]]);
+    expect(r.checklist.map((c) => c.text)).toEqual(["Website (pages to be confirmed)"]);
+  });
+});
+
+describe("review #23: a name counts as the client's domain only when the words say it is theirs", () => {
+  const hosted = (words: string) =>
+    build(`Need a website. We need hosting. ${words}.`, [
+      ["website", "deliverable"],
+      [words, "hosting"],
+    ]);
+  const quotedAlone = (sentence: string, name: string) =>
+    build(`Need a website. ${sentence}.`, [
+      ["website", "deliverable"],
+      [name, "hosting"],
+    ]);
+
+  test.each([
+    "Our hosting is hostinger.in",
+    "We use hostinger.in for hosting",
+    "Hosting: hostinger.in",
+    "Hosting provider is Hostinger.com",
+    "hosting (hostinger.in)",
+    "hosting on the hostinger.in plan",
+    "Hosting upon hostinger.in",
+    "Hosting is paid for, email info@sweetcrumbs.in",
+    "Hosting on a Next.js server",
+    "Hosting e.g. AWS",
+    "Hosting Rs. 500 per month",
+    "Hosting from hostinger.in",
+    "Our site is at sweetcrumbs.in",
+  ])("%s still asks for a domain name", (words) => {
+    const r = hosted(words);
+    expect(textOf(r)).toMatch(/Do you already have a domain name/);
+    expect(missing(r)).toContain("hosting");
+  });
+
+  test.each([
+    "Our domain is sweetcrumbs.in",
+    "We already have sweetcrumbs.in and hosting on hostinger.in",
+    "Hosting on hostinger.in for sweetcrumbs.in",
+    "I bought sweetcrumbs.in",
+    "We have our own sweetcrumbs.in",
+    "Hosting on hostinger.in, my site is sweetcrumbs.in",
+  ])("%s counts as having a domain", (words) => {
+    const r = hosted(words);
+    expect(textOf(r)).not.toMatch(/domain name/i);
+  });
+
+  test("a name quoted alone is judged by the words before it in the message", () => {
+    const own = quotedAlone("We already have the domain sweetcrumbs.in", "sweetcrumbs.in");
+    expect(textOf(own)).not.toMatch(/domain name/i);
+    // Nothing says the name is theirs, so both halves are asked.
+    const company = quotedAlone("We have hosting on hostinger.in", "hostinger.in");
+    expect(textOf(company)).toContain("Do you already have a domain name and hosting?");
+    const bare = quotedAlone("sweetcrumbs.in", "sweetcrumbs.in");
+    expect(textOf(bare)).toContain("Do you already have a domain name and hosting?");
+  });
+
+  test("the word domain still counts in any case", () => {
+    expect(textOf(hosted("Domain: not sure yet"))).not.toMatch(/Do you already have a domain name\?/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Review round 1, second look: what the first fixes missed.
+// ---------------------------------------------------------------------------------------------
+
+describe("review #23: names the first fix still got wrong", () => {
+  const hosted = (words: string, quote = words) =>
+    build(`Need a website. ${words}.`, [
+      ["website", "deliverable"],
+      [quote, "hosting"],
+    ]);
+
+  test.each([
+    "We have hostinger.in hosting",
+    "We have Hostinger.com for hosting",
+    "We have hostinger.in as our host",
+    "We have a Hostinger.com account",
+    "We got a hostinger.in plan",
+    "Our hosting provider for the site is hostinger.in",
+    "We pay for hostinger.in",
+  ])("%s still asks for a domain name", (words) => {
+    const r = hosted(words);
+    expect(textOf(r)).toMatch(/Do you already have a domain name/);
+    expect(missing(r)).toContain("hosting");
+  });
+
+  test("the words after a short quote count too", () => {
+    expect(textOf(hosted("We have hostinger.in hosting", "We have hostinger.in"))).toMatch(/Do you already have a domain name/);
+  });
+
+  test.each(["We have sweetcrumbs.in hosted on hostinger.in", "We have hosting for sweetcrumbs.in"])(
+    "%s counts as having a domain",
+    (words) => expect(textOf(hosted(words))).not.toMatch(/domain name/i),
+  );
+
+  test("a hosting word on the next line does not turn the client's domain into a company", () => {
+    const r = build("Need a website.\nWe have sweetcrumbs.in\nHosting is needed", [
+      ["website", "deliverable"],
+      ["We have sweetcrumbs.in", "hosting"],
+    ]);
+    expect(textOf(r)).toContain("Do you already have hosting?");
+    expect(textOf(r)).not.toMatch(/domain name/i);
+  });
+
+  // The question is "Do you already have a domain name and hosting?", so these answer it.
+  test.each(["Yes, we have both", "We already have both of them", "My nephew will handle it", "We have an AWS account"])(
+    "%s settles it: the question is not asked again",
+    (words) => {
+      const r = hosted(words);
+      expect(askedAbout(r)).not.toContain("hosting");
+      expect(missing(r)).not.toContain("hosting");
+    },
+  );
+});
+
+describe("review #15: the pages belong to the website", () => {
+  test("a logo named first does not get the page names, or 'pages to be confirmed'", () => {
+    const text = "Need a logo and a website. Pages: Home, Menu and Contact.";
+    const both: Made[] = [["logo", "deliverable"], ["website", "deliverable"]];
+    expect(build(text, both).checklist.map((c) => c.text)).toEqual(["Logo", "Website (pages to be confirmed)"]);
+    expect(build(text, [...both, ["Home, Menu and Contact", "size"]]).checklist.map((c) => c.text)).toEqual([
+      "Logo",
+      "Website (Home, Menu and Contact)",
+    ]);
+  });
+
+  test("names in brackets are read too", () => {
+    const r = build("Need a website, 3 pages (Home, Menu and Contact).", [
+      ["website", "deliverable"],
+      ["3 pages (Home, Menu and Contact)", "size"],
+    ]);
+    expect(r.checklist.map((c) => c.text)).toEqual(["Website (Home, Menu and Contact)"]);
+  });
 });

@@ -12,6 +12,7 @@ import {
   fromLatestReply,
   initialChats,
   replyFits,
+  replySummary,
   requestText,
   turnStarts,
   verdict,
@@ -20,11 +21,18 @@ import {
   type ChatsState,
 } from "@/lib/chats";
 import { questionsText } from "@/lib/copy-text";
+import { answeredText } from "@/lib/verdict-words";
 import { createDraft } from "@/lib/draft";
 
 const run = (state: ChatsState, ...actions: ChatsAction[]) => actions.reduce(chatsReducer, state);
 const chat = (state: ChatsState, id = state.activeId) => state.chats.find((c) => c.id === id)!;
 const ok = (result: ReviewResult) => ({ ok: true as const, result });
+/** The row of one decision in a reply summary. */
+function rowOf(summary: ReturnType<typeof replySummary>, decision: string) {
+  const row = summary.answered.find((r) => r.decision === decision);
+  if (!row) throw new Error(`No row for ${decision}`);
+  return row;
+}
 const failed = { ok: false as const, message: "Something went wrong. Your text is still here." };
 
 /** A chat with the bakery message reviewed. */
@@ -309,6 +317,17 @@ describe("the client's reply", () => {
     expect(chat(run(state, { type: "setReply", id: FIRST_CHAT_ID, text: "Budget: 30,000" })).updateError).toBeNull();
   });
 
+  test("typing a reply keeps the message of a failed Try again", () => {
+    const state = run(
+      reviewed(),
+      { type: "send", id: FIRST_CHAT_ID, token: "t2", kind: "again" },
+      { type: "answer", id: FIRST_CHAT_ID, token: "t2", outcome: failed },
+    );
+    expect(chat(state)).toMatchObject({ updateKind: "again", updateError: failed.message });
+    const typed = chat(run(state, { type: "setReply", id: FIRST_CHAT_ID, text: "We pay by UPI" }));
+    expect(typed).toMatchObject({ reply: "We pay by UPI", updateError: failed.message });
+  });
+
   test("an empty reply is never sent", () => {
     const state = run(reviewed(), { type: "setReply", id: FIRST_CHAT_ID, text: "   " }, { type: "send", id: FIRST_CHAT_ID, token: "t2", kind: "reply" });
     expect(chat(state)).toMatchObject({ updating: false, pending: null, updateKind: null });
@@ -350,6 +369,120 @@ describe("the client's reply", () => {
     expect(answeredLater({ ...done, result: asked }).size).toBe(0);
     // Before any reply, nothing is answered.
     expect(answeredLater({ ...done, turns: [original] }).size).toBe(0);
+  });
+
+  test("the reply summary groups what the reply settled by topic, and lists what is left to ask", () => {
+    const first = "Need a website for my bakery.";
+    const reply = "Payment by UPI, pickup only. Home, Menu and Contact pages.";
+    const original = conversationText([first, reply]);
+    const at = (text: string) => ({ text, start: original.indexOf(text), end: original.indexOf(text) + text.length });
+    const base = EXPECTED_BAKERY.points[0];
+    const result: ReviewResult = {
+      ...EXPECTED_BAKERY,
+      original,
+      projectType: "website",
+      points: [
+        { ...base, id: "a", label: "confirmed", decision: "deliverable", title: "Website", quote: at("website") },
+        { ...base, id: "b", label: "confirmed", decision: "ordering-payment", title: "UPI", quote: at("UPI") },
+        { ...base, id: "c", label: "confirmed", decision: "ordering-delivery", title: "Pickup", quote: at("pickup only") },
+        { ...base, id: "d", label: "confirmed", decision: "size", title: "Home, Menu and Contact", quote: at("Home, Menu and Contact") },
+      ],
+      questions: [{ id: "q1", text: "Who will keep the items and prices up to date after launch?", decisions: ["ordering-upkeep"] }],
+      moreQuestions: [],
+    };
+    const done = { ...emptyChat("a"), status: "done" as const, turns: [first, reply], result, draft: createDraft(result) };
+    expect(replySummary(done)).toEqual({
+      answered: [
+        { decision: "ordering-payment", topic: "Payment", items: [{ text: "UPI", quote: "UPI" }], excluded: [] },
+        { decision: "ordering-delivery", topic: "Delivery or pickup", items: [{ text: "Pickup", quote: "pickup only" }], excluded: [] },
+        {
+          decision: "size",
+          topic: "Pages",
+          items: [{ text: "Home, Menu and Contact", quote: "Home, Menu and Contact" }],
+          excluded: [],
+        },
+      ],
+      toAsk: [{ id: "q1", text: "Who will keep the items and prices up to date after launch?" }],
+    });
+    // Before any reply nothing is "answered in the reply".
+    expect(replySummary({ ...done, turns: [original] }).answered).toEqual([]);
+    // With the list emptied, the questions left are the ones under More questions.
+    const emptied = { ...done, draft: { ...done.draft, questions: [], moreQuestions: [{ id: "q9", text: "Domain?" }] } };
+    expect(replySummary(emptied).toAsk).toEqual([{ id: "q9", text: "Domain?" }]);
+  });
+
+  describe("a reply that says no to something", () => {
+    const first = "Need a website for my bakery.";
+    const reply = "No delivery, customers pick up from the shop. We will write the text and send the photos.";
+    const original = conversationText([first, reply]);
+    const at = (text: string) => ({ text, start: original.indexOf(text), end: original.indexOf(text) + text.length });
+    const base = EXPECTED_BAKERY.points[0];
+    const summaryFor = (points: ReviewResult["points"], questions: ReviewResult["questions"] = []) => {
+      const result: ReviewResult = { ...EXPECTED_BAKERY, original, projectType: "website", points, questions, moreQuestions: [] };
+      const done = { ...emptyChat("a"), status: "done" as const, turns: [first, reply], result, draft: createDraft(result) };
+      return replySummary(done);
+    };
+    const noDelivery = {
+      ...base,
+      id: "x",
+      label: "confirmed" as const,
+      decision: "ordering-delivery" as const,
+      title: "Delivery",
+      exclusion: true,
+      quote: at("No delivery"),
+    };
+    const pickup = {
+      ...base,
+      id: "y",
+      label: "confirmed" as const,
+      decision: "ordering-delivery" as const,
+      title: "Pickup from the shop",
+      exclusion: false,
+      quote: at("pick up from the shop"),
+    };
+
+    test("wanted and unwanted items are kept apart, whichever the client said first", () => {
+      for (const points of [[noDelivery, pickup], [pickup, noDelivery]]) {
+        const row = rowOf(summaryFor(points), "ordering-delivery");
+        expect(row.items.map((item) => item.text)).toEqual(["Pickup from the shop"]);
+        expect(row.excluded.map((item) => item.text)).toEqual(["Delivery"]);
+        expect(answeredText(row.topic, row.items, row.excluded)).toBe("Pickup from the shop, no delivery");
+      }
+    });
+
+    test("an unwanted item alone reads as unwanted", () => {
+      const row = rowOf(summaryFor([noDelivery]), "ordering-delivery");
+      expect(answeredText(row.topic, row.items, row.excluded)).toBe("no delivery");
+    });
+
+    test("hosting still to ask: the row says Domain, not Domain and hosting", () => {
+      const domain = {
+        ...base,
+        id: "d",
+        label: "confirmed" as const,
+        decision: "hosting" as const,
+        title: "Sweetcrumbs.in",
+        exclusion: false,
+        quote: at("send the photos"),
+      };
+      const asked = [{ id: "q1", text: "Do you already have hosting?", decisions: ["hosting" as const] }];
+      expect(rowOf(summaryFor([domain], asked), "hosting").topic).toBe("Domain");
+      expect(rowOf(summaryFor([domain]), "hosting").topic).toBe("Domain and hosting");
+      // The reply settled hosting itself, and the engine still asks for the domain.
+      const hosting = { ...domain, title: "Hosting on Vercel" };
+      const askedDomain = [{ id: "q1", text: "Do you already have a domain name?", decisions: ["hosting" as const] }];
+      expect(rowOf(summaryFor([hosting], askedDomain), "hosting").topic).toBe("Hosting");
+      // A bare "godaddy.com" may be either, so the engine asks about both: the row does not say it is settled.
+      const company = { ...domain, title: "godaddy.com" };
+      const askedBoth = [{ id: "q1", text: "Do you already have a domain name and hosting?", decisions: ["hosting" as const] }];
+      expect(rowOf(summaryFor([company], askedBoth), "hosting").topic).toBe("Domain or hosting");
+    });
+
+    test("the update and booking topics are short", () => {
+      const upkeep = { ...pickup, decision: "ordering-upkeep" as const, title: "Client's son keeps items and prices up to date" };
+      const booking = { ...pickup, id: "z", decision: "booking-timetable" as const, title: "Client updates the times" };
+      expect(summaryFor([upkeep, booking]).answered.map((row) => row.topic)).toEqual(["Updates", "Booking times"]);
+    });
   });
 
   test("Try again reviews the same conversation again", () => {
@@ -446,6 +579,25 @@ describe("what the sidebar shows", () => {
     expect(named("Dear team we need a logo for our gym")).toBe("Dear team we need a logo for our gym");
     expect(named("Dear Ajith, we need a logo")).toBe("We need a logo");
     expect(named("Hey there, need a menu card")).toBe("Need a menu card");
+  });
+
+  test("Dear counts as a greeting only when a name or title stands before the comma or full stop", () => {
+    const named = (text: string) => chatTitle({ ...emptyChat("a"), text });
+    expect(named("Dear sir I need a website. It must have 5 pages.")).toBe("Dear sir I need a website. It must have…");
+    expect(named("Dear sir, I need a website for my shop")).toBe("I need a website for my shop");
+    expect(named("Dear Rahul Sharma, need a logo")).toBe("Need a logo");
+  });
+
+  test("sir, madam and team after Hi or Good morning are part of the greeting", () => {
+    const named = (text: string) => chatTitle({ ...emptyChat("a"), text });
+    expect(named("Good morning sir, need a website for my gym")).toBe("Need a website for my gym");
+    expect(named("Hii team\nNeed an online store for sarees")).toBe("Need an online store for sarees");
+    expect(named("Hello madam need a logo")).toBe("Need a logo");
+    expect(named("Hello Sir/Madam, need a website for my shop")).toBe("Need a website for my shop");
+    expect(named("Dear Sir/Madam, need a website")).toBe("Need a website");
+    // Only a whole word: "teams" is the request.
+    expect(named("Hi teams app wanted")).toBe("Teams app wanted");
+    expect(named("Hi Madam's shop needs a site")).toBe("Madam's shop needs a site");
   });
 
   test("the status line says where the chat is", () => {

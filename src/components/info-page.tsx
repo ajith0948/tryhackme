@@ -40,7 +40,7 @@ export function InfoPage({ type, onStart, onOther }: InfoPageProps) {
       >
         <ArrowLeft aria-hidden="true" className="size-4" /> Back to the workspace
       </button>
-      <p className="flex items-center gap-2 text-xs font-bold tracking-[0.14em] text-[#5d7299]">
+      <p className="flex items-center gap-2 text-sm font-bold tracking-[0.14em] text-[#5d7299]">
         <span aria-hidden="true" className="size-2 rounded-full bg-brand" />
         {how ? "A LITTLE GUIDANCE" : "THE IDEA BEHIND IT"}
       </p>
@@ -65,7 +65,7 @@ export function InfoPage({ type, onStart, onOther }: InfoPageProps) {
               <span className={`mb-6 grid size-11 place-items-center rounded-xl ${tone}`}>
                 <Icon aria-hidden="true" className="size-5" />
               </span>
-              <p className="text-xs font-bold tracking-[0.12em] text-[#5d6c82]">STEP 0{index + 1}</p>
+              <p className="text-sm font-bold tracking-[0.12em] text-[#5d6c82]">STEP 0{index + 1}</p>
               <h2 className="mt-2 text-lg font-semibold text-ink">{title}</h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text}</p>
             </li>

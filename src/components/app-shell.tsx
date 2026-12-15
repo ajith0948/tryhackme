@@ -67,29 +67,38 @@ export function AppShell() {
 
   function deleteChat(chat: Chat) {
     const index = chats.findIndex((other) => other.id === chat.id);
+    // Undo opens the chat again only if it was the open one.
+    const wasActive = chat.id === active.id;
     dispatch({ type: "remove", id: chat.id, fallbackId: newId() });
     setFocusPaste(false);
     toast("Chat deleted", {
+      description: chatTitle(chat),
       duration: UNDO_MS,
-      action: { label: "Undo", onClick: () => restoreChat(chat, index) },
+      action: { label: "Undo", onClick: () => restoreChat(chat, index, wasActive) },
     });
   }
 
-  function restoreChat(chat: Chat, index: number) {
-    dispatch({ type: "restore", chat, index });
+  function restoreChat(chat: Chat, index: number, wasActive: boolean) {
+    dispatch({ type: "restore", chat, index, wasActive });
     setFocusPaste(false);
     announce(`Restored ${chatTitle(chat)}`);
-    // The toast's Undo button is gone: put focus on the chat that came back (its row, or the select on a phone).
+    // The Undo button is about to go: put focus on the chat that came back (its row, or the Chat select on a phone).
     requestAnimationFrame(() => {
+      // The sidebar's row is in the page even on a phone (only hidden), so no row means the chat was deleted again,
+      // or the page is gone. Then there is nothing to focus.
       const row = document.getElementById(chatRowId(chat.id));
-      row?.focus();
-      if (!row || document.activeElement !== row) document.getElementById(CHAT_PICKER_ID)?.focus();
+      if (!row) return;
+      // Sonner gives focus back to whatever had it before the toast (another chat's row, or Delete this chat), and it
+      // does so when focus leaves the toast. Leave the toast first, so that happens now and our focus comes last.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      const target = row.getClientRects().length > 0 ? row : document.getElementById(CHAT_PICKER_ID);
+      target?.focus();
     });
   }
 
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r bg-card px-4 pt-8 pb-5 md:flex">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r bg-card px-4 pt-8 pb-5 md:flex lg:w-72">
         <Brand />
         <ChatList
           chats={chats}
@@ -99,8 +108,8 @@ export function AppShell() {
           onDelete={deleteChat}
         />
 
-        <p className="mt-6 px-3 text-xs font-bold tracking-[0.14em] text-[#5d6c82]">MENU</p>
-        <nav aria-label="Main" className="mt-3 flex flex-col gap-1.5">
+        <p className="mt-5 shrink-0 px-3 text-sm font-semibold text-muted-foreground">Menu</p>
+        <nav aria-label="Main" className="mt-1.5 flex shrink-0 flex-col gap-1">
           {NAV.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -118,28 +127,16 @@ export function AppShell() {
           ))}
         </nav>
 
-        <div className="mt-5 mb-5 shrink-0 rounded-2xl border border-brand/15 bg-brand-soft/70 p-4">
-          <p className="flex items-center gap-2 text-sm leading-snug font-semibold text-ink">
-            <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-brand" />
-            Chats stay in this tab.
-          </p>
-          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-            Nothing is saved, so refreshing the page clears them.
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2.5 border-t pt-4">
-          <span className="grid size-8 place-items-center rounded-full bg-brand-soft text-sm font-bold text-brand">B</span>
-          <p className="text-sm leading-tight font-semibold text-ink">
-            BriefReady
-            <small className="block text-sm font-normal text-muted-foreground">Made for better projects</small>
-          </p>
-        </div>
+        <p className="mt-4 flex shrink-0 items-start gap-2 border-t px-3 pt-4 text-sm leading-snug text-muted-foreground">
+          <ShieldCheck aria-hidden="true" className="mt-px size-4 shrink-0 text-brand" />
+          Chats stay in this tab. Refreshing clears them.
+        </p>
       </aside>
 
       <div className="min-w-0 flex-1">
         <header className="flex flex-col gap-3 border-b bg-card px-5 py-4 md:hidden">
           <Brand />
-          <nav aria-label="Main" className="grid grid-cols-3 gap-2">
+          <nav aria-label="Main" className="flex flex-wrap gap-2">
             {NAV.map(({ id, label }) => (
               <button
                 key={id}
@@ -147,7 +144,7 @@ export function AppShell() {
                 aria-current={page === id ? "page" : undefined}
                 onClick={() => go(id)}
                 className={cn(
-                  "min-h-11 rounded-full px-2 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "min-h-11 flex-auto rounded-full px-3 text-sm font-semibold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   page === id ? "bg-brand-soft text-primary" : "bg-panel text-muted-foreground",
                 )}
               >
@@ -162,7 +159,14 @@ export function AppShell() {
 
         <main ref={main} tabIndex={-1} className="mx-auto w-full max-w-[1500px] px-5 py-8 outline-none md:px-[5%] md:py-14">
           <div hidden={page !== "workspace"}>
-            <ReviewApp key={active.id} chat={active} dispatch={dispatch} send={send} focusPaste={focusPaste} />
+            <ReviewApp
+              key={active.id}
+              chat={active}
+              dispatch={dispatch}
+              send={send}
+              focusPaste={focusPaste}
+              visible={page === "workspace"}
+            />
           </div>
           {page !== "workspace" && <InfoPage type={page} onStart={() => go("workspace")} onOther={go} />}
         </main>

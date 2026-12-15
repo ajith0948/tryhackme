@@ -7,6 +7,7 @@
 import type { Category, DecisionId, Point, Quote, Receipt, Rejection } from "@/contract";
 import type { AiPoint } from "./ai-point";
 import { clauseSignal, type ClauseSignal } from "./clauses";
+import { ALL_CONTENT, ANSWERS, CONTENT_ITEMS, DECISIONS } from "./decisions";
 import { findQuotes } from "./quote";
 import { maskContacts, splitSentences, type Sentence } from "./text";
 import { findVague, VAGUE_WHY, type VagueDecision, type VagueMatch } from "./vague";
@@ -20,6 +21,7 @@ const EXCLUDED = "The client says they do not want this.";
 const NOT_IN_MESSAGE = "These words are not in the message.";
 const ONLY_HIDDEN = "These words are contact details, which are hidden.";
 const OTHER_WHY = "This could be read more than one way.";
+const NO_WHO = "It does not say who does this.";
 const SIGNAL_WHY: Record<ClauseSignal, string> = {
   hedge: "The client has not decided yet.",
   negation: "The sentence says no or not, so please check.",
@@ -203,24 +205,26 @@ const MONTHS = [
 const SKIP_BEFORE_NUMBER = new Set(["rs", "inr", "usd", "rupees", "rupee", "the", ...MONTHS]);
 const CURRENCY_SIGN = /[₹$€£]$/u;
 
-function approximateBefore(text: string): boolean {
+/** Where the "about", "around" or "~" that hedges the number after `text` starts, or null. */
+function approxStart(text: string): number | null {
   let rest = text;
   for (let i = 0; i < 5; i++) {
     rest = rest.trimEnd();
-    if (rest.endsWith("~")) return true;
+    if (rest.endsWith("~")) return rest.length - 1;
     if (CURRENCY_SIGN.test(rest)) {
       rest = rest.slice(0, -1);
       continue;
     }
     const m = rest.match(/(?<![\p{L}\p{N}])(\p{L}+)\.?$/u);
-    if (!m) return false;
+    if (!m) return null;
     const word = m[1].toLowerCase();
-    if (APPROX.has(word)) return true;
-    if (!SKIP_BEFORE_NUMBER.has(word)) return false;
+    if (APPROX.has(word)) return m.index!;
+    if (!SKIP_BEFORE_NUMBER.has(word)) return null;
     rest = rest.slice(0, rest.length - m[0].length);
   }
-  return false;
+  return null;
 }
+const approximateBefore = (text: string) => approxStart(text) !== null;
 
 /** Judgement call: "5000 approx" or "5000ish" leaves the amount just as open as "approx 5000". */
 const APPROX_AFTER =
@@ -235,6 +239,30 @@ function approximate(ctx: Ctx, q: Quote): boolean {
     if (approximateBefore(before) || APPROX_AFTER.test(after)) return true;
   }
   return APPROX_AFTER.test(around(ctx, q, q.start, q.end).after);
+}
+
+/**
+ * An Unclear quote that leaves out the hedge next to its number ("15,000 rupees" for "around 15,000 rupees") looks
+ * exact. This is the quote with the hedge word taken in, cut from the original, or the quote itself when there is
+ * nothing to add. It never leaves the sentence or reaches into hidden contact details.
+ */
+function withHedge(ctx: Ctx, q: Quote): Quote {
+  let start = q.start;
+  for (const m of ctx.masked.slice(q.start, q.end).matchAll(NUMBER)) {
+    const at = q.start + m.index;
+    const { before } = around(ctx, q, at, at + m[0].length);
+    const hedge = approxStart(before);
+    if (hedge !== null) start = Math.min(start, at - before.length + hedge);
+  }
+  // A hedge right after the quote belongs to it too ("5000 approx"), but "5000 around December" is about December.
+  const { after } = around(ctx, q, q.start, q.end);
+  const tail = after.match(APPROX_AFTER)?.[0] ?? "";
+  const aboutNext = /(?:around|roughly)$/iu.test(tail) && /^\s*[\p{L}\p{N}]/u.test(after.slice(tail.length));
+  const end = q.end + (aboutNext ? 0 : tail.length);
+  if (start === q.start && end === q.end) return q;
+  const wider = cut(ctx, start, end);
+  const intact = ctx.masked.slice(start, end) === ctx.original.slice(start, end);
+  return intact && sentenceOf(ctx, wider) ? wider : q;
 }
 
 const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
@@ -361,7 +389,7 @@ const NOT_NAMES = new Set([
   "small", "smaller", "big", "bigger", "large", "medium", "short", "long", "little", "tiny", "huge", "basic",
   "mini", "enough", "many", "more", "some", "couple", "lot", "lots",
 ]);
-function isList(text: string): boolean {
+export function isList(text: string): boolean {
   if (wordsOf(text).some((w) => NOT_NAMES.has(w))) return false;
   return text.split(new RegExp(LIST_SPLIT, "giu")).filter((part) => /\p{L}/u.test(part)).length >= 2;
 }
@@ -414,6 +442,93 @@ function keepLimits(ctx: Ctx, q: Quote): Quote {
   return start === q.start && end === q.end ? q : cut(ctx, start, end);
 }
 
+/**
+ * "three pages: Home, Timetable and Contact": the client named the pages, so the quote keeps the names, not only
+ * the number. Judgement call: the quote stays as it is unless the rest of the sentence is a plain list of short
+ * names (no digits, no vague word, no "etc" or "or") and, when the quote has a number, the list has that many names.
+ */
+const LIST_INTRO = /^\s*(?::|[-–—]|\()\s*/u;
+const LIST_OPEN = /(?<![\p{L}])(?:etc|more|others|or|maybe|like|any|also)(?![\p{L}])/iu;
+const NUMBER_VALUE: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+};
+function withNames(ctx: Ctx, q: Quote): Quote {
+  const s = sentenceOf(ctx, q);
+  const intro = ctx.masked.slice(q.end).match(LIST_INTRO);
+  if (!s || !intro) return q;
+  const end = q.end + intro[0].length;
+  // "3 pages (Home, Menu and Contact)": the list is what the brackets hold, and the quote takes the closing one in.
+  const bracket = intro[0].includes("(");
+  const close = bracket ? ctx.masked.slice(end, s.end).indexOf(")") : -1;
+  if (bracket && close < 0) return q;
+  const rest = bracket
+    ? ctx.masked.slice(end, end + close)
+    : ctx.masked.slice(end, s.end).replace(/[\s.!?…]+$/u, "");
+  const parts = rest.split(new RegExp(LIST_SPLIT, "giu")).filter((part) => /\p{L}/u.test(part));
+  if (!rest || !isList(rest) || HAS_DIGIT.test(rest) || LIST_OPEN.test(rest)) return q;
+  if (parts.some((part) => wordsOf(part).length > 4)) return q;
+  const said = ctx.masked.slice(q.start, q.end).match(NUMBER)?.[0].toLowerCase() ?? "";
+  const count = NUMBER_VALUE[said] ?? Number(said);
+  if (Number.isFinite(count) && count > 0 && count !== parts.length) return q;
+  const wider = cut(ctx, q.start, end + rest.length + (bracket ? 1 : 0));
+  const intact = ctx.masked.slice(wider.start, wider.end) === ctx.original.slice(wider.start, wider.end);
+  const clean = vagueIn(ctx, wider).length === 0 && clauseSignal(ctx.masked, wider) === null;
+  return intact && clean ? wider : q;
+}
+
+/**
+ * A content point must say who does the work: I, we, my, you, a name, or a word like "will", "by" or "send".
+ * Judgement call: "the logo" alone does not, so it is Unclear and we ask.
+ */
+const WHO_WORDS = new Set([
+  ...["will", "shall", "by", "from", "client", "owner", "myself", "ourselves", "us", "someone", "somebody", "they", "he", "she"],
+  // Hindi and Tamil in English letters: I, we, my, our, you.
+  ...["mai", "hum", "mere", "mera", "meri", "hamara", "hamare", "hamari", "humara", "humare", "humari", "aap"],
+  ...["naan", "naanga", "nanga", "enga", "ungal", "neenga"],
+]);
+/** What is done with the text, photos and logo. "Sends" and "sending" count too (see `roots`). */
+const DOING = new Set([
+  "send", "provide", "supply", "give", "bring", "make", "write", "handle", "do", "does", "doing", "take", "share",
+  "upload", "create", "draw", "shoot", "click", "arrange",
+]);
+/** "bhej dunga", "denge", "bhejega", "anuppuren", "tharom": I will, we will, he will. */
+const INDIC_WILL = /(?:unga|ungi|enge|engi|ega|egi|[aeiou]ren|[aeiou]rom)$/;
+/** A letter from another alphabet. Our word lists cannot read those words, so the AI's label stands. */
+const OTHER_ALPHABET = /(?!\p{Script=Latin})\p{L}/u;
+const isDoing = (w: string) => [...roots(w)].some((root) => DOING.has(root));
+
+function namesWho(quote: string): boolean {
+  if (OTHER_ALPHABET.test(quote)) return true;
+  if (/\p{L}['’]s(?![\p{L}])/u.test(quote)) return true; // "Ravi's photos"
+  return wordsOf(quote).some(
+    (w) => SELF.has(w) || YOU.has(w) || WHO_WORDS.has(w) || isDoing(w) || INDIC_WILL.test(w) || /^\p{L}+'ll$/u.test(w),
+  );
+}
+
+/**
+ * Does the text hold a word that is not the thing itself, what is done with it, or a small word? In "nephew will
+ * make the logo" that is "nephew". "Make the logo" has none, so it does not say whose job it is.
+ */
+function namesSomeone(text: string): boolean {
+  return wordsOf(text).some(
+    (w) =>
+      !NEUTRAL.has(w) && !isDoing(w) && !["will", "shall", "please", "all"].includes(w) &&
+      !ALL_CONTENT.test(w) && !CONTENT_ITEMS.some(([, item]) => item.test(w)),
+  );
+}
+
+/**
+ * A title that leaves out half of a job misleads: "Make the logo" when the quote says the nephew makes it, or "My
+ * son" when the quote says he updates the prices. Judgement call: our title then comes from the quote.
+ */
+function jobIsWhole(title: string, quote: string, decision: DecisionId): boolean {
+  if (decision === "content") return namesSomeone(title) || !namesSomeone(quote);
+  if (decision === "ordering-upkeep" || decision === "booking-timetable" || decision === "blog-who") {
+    return ANSWERS[decision].test(title) || !ANSWERS[decision].test(quote);
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Step 7: the title check (section 7)
 // ---------------------------------------------------------------------------------------------
@@ -459,7 +574,10 @@ const sameWord = (a: string, b: string) => {
   return [...roots(b)].some((r) => of.has(r));
 };
 
-const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** A web address, domain name or email as the first word keeps the client's letters ("sweetcrumbs.in"). */
+const ADDRESS_FIRST = /^(?:https?:\/\/\S+|www\.\S+|[^\s@]+@[^\s@]+\.[\p{L}]{2,}|(?:[\p{L}\p{N}-]+\.)+\p{L}{2,})(?![\p{L}\p{N}])/u;
+const capitalise = (text: string) =>
+  ADDRESS_FIRST.test(text.trimStart()) ? text : text.charAt(0).toUpperCase() + text.slice(1);
 
 function titlePasses(title: string, quote: string, decision: DecisionId, exclusion: boolean): boolean {
   const words = wordsOf(title);
@@ -483,7 +601,10 @@ function checkedTitle(w: Working): string {
   const { decision, title } = w.ai;
   const quote = w.quote.text;
   if (w.label === "confirmed" && QUOTE_TITLED.has(decision)) return capitalise(quote);
-  if (titlePasses(title, quote, decision, w.exclusion)) return capitalise(title.trim());
+  // A title with a number ("15,000 rupees") next to a quote that holds "around" would look exact.
+  if (w.widened && (HAS_DIGIT.test(title) || HAS_NUMBER_WORD.test(title))) return capitalise(quote);
+  const whole = w.label !== "confirmed" || w.exclusion || jobIsWhole(title, quote, decision);
+  if (whole && titlePasses(title, quote, decision, w.exclusion)) return capitalise(title.trim());
   if (decision === "content" || decision === "hosting") return `The client said "${quote}"`;
   return capitalise(quote);
 }
@@ -502,6 +623,8 @@ interface Working {
   reason: string;
   /** Went from Confirmed to Unclear. */
   downgraded: boolean;
+  /** Our code made the quote longer: it took in a hedge word ("around") or the names after a count. */
+  widened?: boolean;
 }
 
 function checkOne(ctx: Ctx, ai: AiPoint, full: Quote): Working {
@@ -537,6 +660,9 @@ function checkOne(ctx: Ctx, ai: AiPoint, full: Quote): Working {
     return Object.assign(w, { exclusion: true, reason: EXCLUDED });
   }
 
+  // 5b. A content point says who does the work.
+  if (decision === "content" && !namesWho(w.quote.text)) return unclear(NO_WHO);
+
   // 6. Evidence check. Then: one end of a range, a start date, or a list the client says goes on.
   if (decision === "deadline" || decision === "size" || decision === "budget") {
     if (!hasEvidence(ctx, w.quote, decision)) return unclear(unclearReason(ctx, full, decision));
@@ -544,6 +670,11 @@ function checkOne(ctx: Ctx, ai: AiPoint, full: Quote): Working {
     if (decision === "deadline" && notTheDeadline(ctx, w.quote)) return unclear(unclearReason(ctx, full, decision));
   }
   if (isVagueDecision(decision) && listGoesOn(ctx, w.quote)) return unclear(unclearReason(ctx, full, decision));
+  if (decision === "size") {
+    const wider = withNames(ctx, w.quote);
+    w.widened = wider !== w.quote;
+    w.quote = wider;
+  }
   if (decision === "deadline" || decision === "size" || decision === "budget") w.quote = keepLimits(ctx, w.quote);
 
   w.reason = STATED;
@@ -602,6 +733,21 @@ function ownVaguePoints(ctx: Ctx, points: Point[]): Point[] {
 // All points
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * A quote we made longer may now cover another point ("15,000 rupees" and "around 15,000 rupees", or "three pages:
+ * Home, Menu and Contact" and "Home, Menu and Contact"). That is one statement, so it is listed once.
+ */
+function withoutRepeats(work: Working[]): Working[] {
+  return work.filter((w, i) =>
+    work.every((other, k) => {
+      if (k === i || !other.widened || other.ai.decision !== w.ai.decision || other.label !== w.label) return true;
+      const covered = other.quote.start <= w.quote.start && w.quote.end <= other.quote.end;
+      const same = other.quote.start === w.quote.start && other.quote.end === w.quote.end;
+      return !covered || (same && w.widened === true && i < k);
+    }),
+  );
+}
+
 export function checkPoints(original: string, proposed: AiPoint[]): { points: Point[]; receipt: Receipt } {
   const masked = maskContacts(original);
   const ctx: Ctx = { original, masked, sentences: splitSentences(masked), vague: findVague(masked) };
@@ -609,7 +755,7 @@ export function checkPoints(original: string, proposed: AiPoint[]): { points: Po
   const rejected: Rejection[] = [];
   const seenRejected = new Set<string>();
   const seen = new Set<string>();
-  const work: Working[] = [];
+  let work: Working[] = [];
 
   const reject = (ai: AiPoint, reason: string) => {
     // Judgement call: the same invented point twice is listed once.
@@ -664,13 +810,24 @@ export function checkPoints(original: string, proposed: AiPoint[]): { points: Po
     }
   }
 
+  // An Unclear amount, count or date keeps the hedge word that makes it unclear ("around 15,000 rupees").
+  for (const w of work) {
+    if (w.label === "unclear" && (w.ai.decision === "budget" || w.ai.decision === "size" || w.ai.decision === "deadline")) {
+      const wider = withHedge(ctx, w.quote);
+      w.widened = wider !== w.quote;
+      w.quote = wider;
+    }
+  }
+  work = withoutRepeats(work);
+
   // 7. Title check, last, so it sees each point's final label and quote.
   const checked = work.map((w) => ({
     w,
     point: {
       id: "",
       label: w.label,
-      category: w.ai.category,
+      // The type label comes from the decision, never from the AI, so it does not change between reviews.
+      category: DECISIONS[w.ai.decision].category,
       decision: w.ai.decision,
       title: checkedTitle(w),
       reason: w.reason,

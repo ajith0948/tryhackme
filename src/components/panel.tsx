@@ -37,7 +37,7 @@ export function Panel({ id, icon: Icon, tone, title, subtitle, step, className, 
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
         </div>
-        <span aria-hidden="true" className="ml-auto hidden shrink-0 text-xs font-bold tracking-[0.1em] whitespace-nowrap text-[#8c99ad] xl:block">
+        <span aria-hidden="true" className="ml-auto hidden shrink-0 text-sm font-bold tracking-[0.1em] whitespace-nowrap text-[#8c99ad] xl:block">
           {step}
         </span>
       </div>

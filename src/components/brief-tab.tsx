@@ -29,7 +29,8 @@ export function BriefTab({ draft, dispatch }: BriefTabProps) {
           <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-brand shadow-sm">
             <FileText className="size-4" />
           </span>
-          <h3 id="brief-title" className="text-base font-semibold text-ink">
+          {/* Focusable, so "See the brief" can move focus here. */}
+          <h3 id="brief-title" tabIndex={-1} className="text-base font-semibold text-ink outline-none">
             Project brief
           </h3>
         </div>

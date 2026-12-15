@@ -88,12 +88,14 @@ export function QuestionsTab({ draft, dispatch }: QuestionsTabProps) {
         </ol>
       )}
 
-      <p className="flex items-start gap-2.5 rounded-2xl bg-brand-soft px-4 py-3 text-sm leading-6 text-[#2c4a85]">
-        <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
-        <span className="min-w-0 break-words">
-          Ask these before you start. You can edit, reorder or remove any of them.
-        </span>
-      </p>
+      {questions.length > 0 && (
+        <p className="flex items-start gap-2.5 rounded-2xl bg-brand-soft px-4 py-3 text-sm leading-6 text-[#2c4a85]">
+          <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
+          <span className="min-w-0 break-words">
+            Ask these before you start. You can edit, reorder or remove any of them.
+          </span>
+        </p>
+      )}
 
       {moreQuestions.length > 0 && (
         <details className="group rounded-2xl border bg-panel">

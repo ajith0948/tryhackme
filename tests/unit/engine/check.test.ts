@@ -541,7 +541,8 @@ describe("step 7: the title check", () => {
   test("an Unclear deadline, size or budget point keeps a title that passes", () => {
     expect(title("Need about 5 pages", { quote: "5 pages", title: "Number of pages", decision: "size" }))
       .toBe("Number of pages");
-    expect(title("Need about 5 pages", { quote: "5 pages", title: "Five pages", decision: "size" })).toBe("5 pages");
+    // The hedge word is part of the quote now, and a title with a number would look exact next to it.
+    expect(title("Need about 5 pages", { quote: "5 pages", title: "Five pages", decision: "size" })).toBe("About 5 pages");
   });
 
   test("an Unclear point's title is checked too", () => {
@@ -711,7 +712,7 @@ describe("every quote is the client's own words", () => {
     expect(byTitle).toMatchObject({
       "Site for a bakery": ["confirmed", "SITE for my bakery"],
       "Business name": ["confirmed", "“Sweet Crumbs”"],
-      "5 pages": ["unclear", "5 pages"],
+      "About 5 pages": ["unclear", "About 5 pages"],
       "Online ordering": ["unclear", "online ordering"],
       "Simple and modern": ["unclear", "simple and modern"],
       "Client supplies the photos": ["confirmed", "I’ll send the photos"],
@@ -1042,5 +1043,236 @@ describe("review 1.9: a quote with no letter or digit", () => {
     const { points, receipt } = only("We need a website ❤️.", { quote: "️", title: "Budget", decision: "deliverable" });
     expect(points).toEqual([]);
     expect(receipt.rejected).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Review round 1: findings 10 to 17 (engine). Ids match the review.
+// ---------------------------------------------------------------------------------------------
+
+describe("review #12: the type label comes from the decision, not the AI", () => {
+  test.each([
+    ["size", "features", "deliverables", "Need 5 pages", "5 pages"],
+    ["budget", "deliverables", "constraints", "Budget is 15,000 rupees", "15,000 rupees"],
+    ["purpose", "constraints", "features", "Need online ordering", "online ordering"],
+    ["content", "constraints", "responsibilities", "I'll send the photos", "I'll send the photos"],
+  ] as const)("%s: AI said %s, we say %s", (decision, aiCategory, expected, text, quote) => {
+    const { points } = only(text, { quote, title: quote, decision, category: aiCategory });
+    expect(points[0].category).toBe(expected);
+  });
+
+  test("the same point has the same label whatever the AI says", () => {
+    const text = "Need about 5 pages";
+    const a = only(text, { quote: "5 pages", title: "5 pages", decision: "size", category: "deliverables" });
+    const b = only(text, { quote: "5 pages", title: "5 pages", decision: "size", category: "constraints" });
+    expect(a.points[0].category).toBe(b.points[0].category);
+  });
+});
+
+describe("review #14: the hedge word stays in an Unclear quote", () => {
+  const widened = (text: string, quote: string, decision: "budget" | "size" | "deadline", label: "confirmed" | "unclear" = "confirmed") => {
+    const { points } = only(text, { quote, title: "X", decision, label });
+    expectQuotesCut(text, points);
+    return points[0];
+  };
+
+  test.each([
+    ["Budget is around 15,000 rupees", "15,000 rupees", "budget", "around 15,000 rupees"],
+    ["My budget is approx Rs. 15,000", "15,000", "budget", "approx Rs. 15,000"],
+    ["Budget ~15000", "15000", "budget", "~15000"],
+    ["Need about 5 pages", "5 pages", "size", "about 5 pages"],
+    ["Budget is 5000 approx", "5000", "budget", "5000 approx"],
+    ["Live by about 20 Jan", "20 Jan", "deadline", "about 20 Jan"],
+  ] as const)("%j: %j becomes %j", (text, quote, decision, expected) => {
+    expect(widened(text, quote, decision)).toMatchObject({ label: "unclear", quote: { text: expected } });
+  });
+
+  test("an Unclear point from the AI is widened too", () => {
+    expect(widened("Budget is around 15,000 rupees", "15,000 rupees", "budget", "unclear")).toMatchObject({
+      label: "unclear",
+      quote: { text: "around 15,000 rupees" },
+    });
+  });
+
+  test("a widened title that holds a number becomes the new quote", () => {
+    const { points } = only("Budget is around 15,000 rupees", { quote: "15,000 rupees", title: "15,000 rupees", decision: "budget" });
+    expect(points[0].title).toBe("Around 15,000 rupees");
+  });
+
+  test("an exact Confirmed point is left alone", () => {
+    expect(widened("Budget is 15,000 rupees", "15,000 rupees", "budget")).toMatchObject({
+      label: "confirmed",
+      quote: { text: "15,000 rupees" },
+    });
+  });
+
+  test("a hedge in another sentence is not pulled in", () => {
+    const point = widened("Maybe around.\nBudget is 15,000 rupees", "15,000 rupees", "budget");
+    expect(point).toMatchObject({ label: "confirmed", quote: { text: "15,000 rupees" } });
+  });
+
+  test("a hedge never makes an Unclear point Confirmed", () => {
+    const { points } = only("Budget is around 15,000 rupees", { quote: "around 15,000 rupees", title: "X", decision: "budget" });
+    expect(points[0].label).toBe("unclear");
+  });
+});
+
+describe("review #17: a domain name keeps its letters", () => {
+  test.each(["sweetcrumbs.in", "www.example.com", "https://example.com/menu"])("%s is not capitalised", (name) => {
+    const { points } = only(`We already have ${name} for the site`, { quote: name, title: name, decision: "other" });
+    expect(points[0].title).toBe(name);
+  });
+
+  test("an ordinary title still gets a capital", () => {
+    const { points } = only("Need online ordering", { quote: "online ordering", title: "online ordering" });
+    expect(points[0].title).toBe("Online ordering");
+  });
+
+  test("a title that fails and falls back to a domain quote is not capitalised", () => {
+    const { points } = only("We have sweetcrumbs.in", { quote: "sweetcrumbs.in", title: "Our website address", decision: "other" });
+    expect(points[0].title).toBe("sweetcrumbs.in");
+  });
+});
+
+describe("review #10: a content point says who does the work", () => {
+  test.each([
+    "I'll send the photos",
+    "My nephew will make the logo",
+    "nephew will make the logo",
+    "photos from my cousin",
+    "Ravi's photos",
+    "You write the text",
+  ])("%j stays Confirmed", (text) => {
+    const { points } = only(text, { quote: text, title: text, decision: "content" });
+    expect(points[0].label).toBe("confirmed");
+  });
+
+  test.each(["the logo", "photos", "text and logo"])("%j names no one, so it is Unclear", (quote) => {
+    const text = `Need a website. ${quote}.`;
+    const { points, receipt } = only(text, { quote, title: quote, decision: "content" });
+    expect(points[0]).toMatchObject({ label: "unclear", reason: "It does not say who does this." });
+    expect(receipt.downgraded).toHaveLength(1);
+  });
+
+  test("only content is checked this way", () => {
+    const { points } = only("Need a logo", { quote: "a logo", title: "Logo", decision: "deliverable" });
+    expect(points[0].label).toBe("confirmed");
+  });
+});
+
+describe("review #11: the page names stay with the number", () => {
+  const size = (text: string, quote: string) => {
+    const { points } = only(text, { quote, title: quote, decision: "size" });
+    expectQuotesCut(text, points);
+    return points[0];
+  };
+
+  test("the list after a colon is kept", () => {
+    const p = size("We need three pages: Home, Timetable and Contact.", "three pages");
+    expect(p).toMatchObject({ label: "confirmed", quote: { text: "three pages: Home, Timetable and Contact" } });
+    expect(p.title).toBe("Three pages: Home, Timetable and Contact");
+  });
+
+  test("a dash works too", () => {
+    expect(size("Need 3 pages - Home, Menu and Contact", "3 pages").quote?.text).toBe("3 pages - Home, Menu and Contact");
+  });
+
+  test.each([
+    ["a list that goes on", "We need three pages: Home, Menu, Contact etc."],
+    ["a list with a choice", "We need three pages: Home, Menu or Contact."],
+    ["the wrong count", "We need three pages: Home and Contact."],
+    ["a sentence, not names", "We need three pages: one for the home page, one for what we sell and one for the order form."],
+    ["a vague word", "We need three pages: Home, Menu and a modern Contact."],
+  ])("%s keeps the short quote", (_name, text) => {
+    expect(size(text, "three pages").quote?.text).toBe("three pages");
+  });
+
+  test("an Unclear size never becomes Confirmed by it", () => {
+    const p = size("We need about three pages: Home, Menu and Contact.", "three pages");
+    expect(p.label).toBe("unclear");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Review round 1, second look: what the first fixes missed.
+// ---------------------------------------------------------------------------------------------
+
+describe("review #14: one amount is listed once, and only its own hedge is taken in", () => {
+  test("the same amount with and without its hedge is one point", () => {
+    const text = "Budget is around 15,000 rupees";
+    for (const quotes of [["15,000 rupees", "around 15,000 rupees"], ["around 15,000 rupees", "15,000 rupees"], ["15,000 rupees", "15,000"]]) {
+      const { points, receipt } = checkPoints(text, quotes.map((quote) => point({ quote, title: "Budget", decision: "budget" })));
+      expect(points.map((p) => p.quote?.text), quotes.join(" / ")).toEqual(["around 15,000 rupees"]);
+      expect(receipt).toMatchObject({ proposed: 1, verified: 1 });
+      expect(receipt.downgraded).toHaveLength(1);
+    }
+  });
+
+  test("two different amounts stay two points", () => {
+    const { points } = checkPoints("Around 5000 for the logo.\nAround 9000 for the site.", [
+      point({ sentence: 1, quote: "5000", title: "X", decision: "budget" }),
+      point({ sentence: 2, quote: "9000", title: "X", decision: "budget" }),
+    ]);
+    expect(points.map((p) => p.quote?.text)).toEqual(["Around 5000", "Around 9000"]);
+  });
+
+  test("'around' that belongs to the next words stays out of the quote", () => {
+    const { points } = only("I can pay 15,000 rupees around December", { quote: "15,000 rupees", title: "X", decision: "budget" });
+    expect(points[0]).toMatchObject({ label: "unclear", quote: { text: "15,000 rupees" } });
+  });
+});
+
+describe("review #11: names in brackets, and a list quoted twice", () => {
+  test("3 pages (Home, Timetable and Contact)", () => {
+    const text = "We need 3 pages (Home, Timetable and Contact) for now.";
+    const { points } = only(text, { quote: "3 pages", title: "3 pages", decision: "size" });
+    expectQuotesCut(text, points);
+    expect(points[0]).toMatchObject({ label: "confirmed", quote: { text: "3 pages (Home, Timetable and Contact)" } });
+  });
+
+  test("brackets that never close, or hold no list, are left alone", () => {
+    for (const text of ["We need 3 pages (Home, Timetable and Contact", "We need 3 pages (not sure which)", "We need 3 pages (simple, modern and clean)"]) {
+      const { points } = only(text, { quote: "3 pages", title: "3 pages", decision: "size" });
+      expect(points.find((p) => p.decision === "size")?.quote?.text, text).toBe("3 pages");
+    }
+  });
+
+  test("the count and the list are one statement, listed once", () => {
+    const { points } = checkPoints("We need three pages: Home, Timetable and Contact.", [
+      point({ quote: "three pages", title: "Three pages", decision: "size" }),
+      point({ quote: "Home, Timetable and Contact", title: "Pages", decision: "size" }),
+    ]);
+    expect(points.map((p) => p.quote?.text)).toEqual(["three pages: Home, Timetable and Contact"]);
+  });
+});
+
+describe("review #10: who does the job", () => {
+  test.each(["photos hum denge", "main photos bhej dunga", "naan photos anuppuren", "photos naanga tharom", "फोटो हम भेजेंगे", "Priya shares the photos"])(
+    "%j says who, so it stays Confirmed",
+    (quote) => {
+      const { points } = only(quote, { quote, title: quote, decision: "content" });
+      expect(points[0].label).toBe("confirmed");
+    },
+  );
+
+  test.each([
+    ["nephew will make the logo", "Make the logo"],
+    ["We will write the text", "Write the text"],
+    ["I'll send the photos", "Photos"],
+  ])("%j: the title %j leaves out who, so the client's words are the title", (quote, title) => {
+    const { points } = only(quote, { quote, title, decision: "content" });
+    expect(points[0]).toMatchObject({ label: "confirmed", title: `The client said "${quote}"` });
+  });
+
+  test("a title that says who is kept", () => {
+    const { points } = only("nephew will make the logo", { quote: "nephew will make the logo", title: "Nephew makes the logo", decision: "content" });
+    expect(points[0].title).toBe("Nephew makes the logo");
+  });
+
+  test("an upkeep title that says who but not what becomes the quote", () => {
+    const quote = "My son will update the items";
+    const upkeep = (title: string) => only(quote, { quote, title, decision: "ordering-upkeep" }).points[0].title;
+    expect(upkeep("My son")).toBe(quote);
+    expect(upkeep("Son updates the items")).toBe("Son updates the items");
   });
 });

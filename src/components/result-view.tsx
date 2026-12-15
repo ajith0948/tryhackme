@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardCheck, Info, LoaderCircle, MessageSquareText, RotateCcw } from "lucide-react";
+import { ClipboardCheck, Info, LoaderCircle, MessageSquareText, RotateCcw, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BriefTab } from "@/components/brief-tab";
 import { CopyBar } from "@/components/copy-bar";
@@ -9,21 +9,27 @@ import { MessagePanel } from "@/components/message-panel";
 import { Panel } from "@/components/panel";
 import { QuestionsTab } from "@/components/questions-tab";
 import { ReceiptLine } from "@/components/receipt-line";
-import { ReplyBox } from "@/components/reply-box";
+import { ReplyBox, replyBoxShown } from "@/components/reply-box";
 import { ReviewTab } from "@/components/review-tab";
 import { SummaryLine } from "@/components/summary-line";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VERDICT_TITLE, VerdictCard } from "@/components/verdict-card";
 import type { Point, ReviewResult } from "@/contract";
-import { conversationText, turnStarts, verdict, type Chat, type ResultTab } from "@/lib/chats";
+import { answeredLater, conversationText, turnStarts, verdict, type Chat, type ResultTab } from "@/lib/chats";
 import type { Draft, DraftAction } from "@/lib/draft";
 import { buildSegments } from "@/lib/highlight";
 import { cn } from "@/lib/utils";
+import { unclearWords } from "@/lib/verdict-words";
 
 export interface ResultViewProps {
   /** The open chat. Its status is "done", so result and draft are set. */
   chat: Chat & { result: ReviewResult; draft: Draft };
+  /**
+   * False while the user is on another page (How it works, About): the review page stays mounted, but hidden.
+   * A result that arrives meanwhile is announced (and marked seen) only when the page is shown again.
+   */
+  visible?: boolean;
   onDraft(action: DraftAction): void;
   onTab(tab: ResultTab): void;
   onReplyChange(text: string): void;
@@ -40,8 +46,40 @@ type Flash = { kind: "point" | "highlight"; id: string };
 type Jump = { elementId: string; block: ScrollLogicalPosition };
 
 const FLASH_MS = 1600;
+const RETRY_ID = "retry-button";
 
-export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, onSeen, onStartAgain, onRetry }: ResultViewProps) {
+/** Is focus somewhere this page may take it from? Inside <main>, or nowhere. Not the chat list or the menu. */
+function focusIsOurs(inside: Element | null): boolean {
+  const focused = document.activeElement;
+  const main = inside?.closest("main");
+  return !main || !focused || focused === document.body || main.contains(focused);
+}
+
+function calm(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** Where an element starts on the page. Unlike getBoundingClientRect, this ignores entrance animations still running. */
+function pageTop(element: HTMLElement): number {
+  let top = 0;
+  for (let at: HTMLElement | null = element; at; at = at.offsetParent as HTMLElement | null) top += at.offsetTop;
+  return top;
+}
+
+/** Room left above the verdict when it is scrolled to the top of the screen. */
+const VERDICT_MARGIN_PX = 16;
+
+export function ResultView({
+  chat,
+  visible = true,
+  onDraft,
+  onTab,
+  onReplyChange,
+  onSendReply,
+  onSeen,
+  onStartAgain,
+  onRetry,
+}: ResultViewProps) {
   const { result, draft } = chat;
   const [expanded, setExpanded] = useState(false);
   const [flash, setFlash] = useState<Flash | null>(null);
@@ -49,6 +87,10 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
   const heading = useRef<HTMLHeadingElement>(null);
   // Start again and Try again throw the edits away, so they ask first, but only if there are edits.
   const [confirming, setConfirming] = useState<"start" | "retry" | null>(null);
+  // The reply box is one small button until the user wants it. It starts open if it already holds something.
+  const [replyOpen, setReplyOpen] = useState(() => replyBoxShown(chat, false));
+  // A failed Try again says why beside the Try again button. A failed reply says it in the reply box.
+  const retryError = chat.updateKind === "again" ? chat.updateError : null;
 
   function ask(which: "start" | "retry") {
     if (!draft.edited) (which === "start" ? onStartAgain : onRetry)();
@@ -58,6 +100,17 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
   function keepEditing(returnFocusTo: string) {
     setConfirming(null);
     requestAnimationFrame(() => document.getElementById(returnFocusTo)?.focus());
+  }
+
+  function retryNow() {
+    setConfirming(null);
+    onRetry();
+  }
+
+  /** Opens the reply box and puts the cursor in it. */
+  function openReply(block: ScrollLogicalPosition) {
+    setReplyOpen(true);
+    setJump({ elementId: "reply-box", block });
   }
 
   const segments = useMemo(() => buildSegments(result.original, result.points), [result.original, result.points]);
@@ -71,17 +124,36 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
     [result.original, chat.turns],
   );
 
-  // A new result is announced once, by moving focus to its heading. If the user has gone to the menu or the chat
-  // list meanwhile (outside <main>), focus stays there.
+  // A new result is announced once, by moving focus to its heading, and the verdict is scrolled into view (on a
+  // phone it sits below the message). If the user has gone to the menu or the chat list meanwhile (outside <main>),
+  // focus and scroll stay where they are. While the page is hidden nothing happens, and the result stays unseen.
   useEffect(() => {
-    if (chat.round <= chat.seenRound) return;
-    const focused = document.activeElement;
-    const main = heading.current?.closest("main");
-    if (!main || !focused || focused === document.body || main.contains(focused)) {
-      heading.current?.focus({ preventScroll: true });
-    }
+    if (!visible || chat.round <= chat.seenRound) return;
+    // One frame later, so a page switch that focuses <main> has happened first. Not cancelled on cleanup:
+    // onSeen() below re-runs this effect at once.
+    requestAnimationFrame(() => {
+      const title = heading.current;
+      if (!title || !focusIsOurs(title)) return;
+      title.focus({ preventScroll: true });
+      const card = document.getElementById("verdict-title")?.closest("section");
+      if (!card) return;
+      const top = pageTop(card) - VERDICT_MARGIN_PX;
+      const onScreen = top - window.scrollY;
+      // On a phone the verdict always comes to the top. On a laptop only if it is out of sight or far down.
+      const laptop = window.matchMedia("(min-width: 64rem)").matches;
+      if (!laptop || onScreen < 0 || onScreen > window.innerHeight * 0.6) {
+        window.scrollTo({ top: Math.max(0, top), behavior: calm() ? "auto" : "smooth" });
+      }
+    });
     onSeen();
-  }, [chat.round, chat.seenRound, onSeen]);
+  }, [visible, chat.round, chat.seenRound, onSeen]);
+
+  // A failed Try again puts focus back on Try again (the results were out of reach while it ran, so focus was lost).
+  useEffect(() => {
+    if (!visible || retryError === null) return;
+    const button = document.getElementById(RETRY_ID);
+    if (button && focusIsOurs(button)) button.focus();
+  }, [visible, retryError]);
 
   // Hidden tabs are not on the page, so after a jump we wait for the target to appear before scrolling to it.
   useEffect(() => {
@@ -91,8 +163,7 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
     const attempt = () => {
       const target = document.getElementById(jump.elementId);
       if (target) {
-        const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        target.scrollIntoView({ block: jump.block, behavior: calm ? "auto" : "smooth" });
+        target.scrollIntoView({ block: jump.block, behavior: calm() ? "auto" : "smooth" });
         target.focus({ preventScroll: true });
       } else if (tries++ < 30) {
         frame = requestAnimationFrame(attempt);
@@ -127,6 +198,8 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
 
   const { confirmed, unclear, missing } = result.summary;
   const verdictTitle = VERDICT_TITLE[verdict(result, draft).kind];
+  // Unclear points the client's reply answered: tagged in the Review tab and counted in the summary.
+  const answeredIds = useMemo(() => answeredLater(chat), [chat]);
 
   const tabClass =
     "h-11 flex-auto gap-1.5 rounded-lg px-1.5 text-sm leading-tight whitespace-normal text-muted-foreground transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring data-active:text-primary sm:px-3 " +
@@ -147,12 +220,21 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
           original={result.original}
           segments={segments}
           starts={starts}
+          visible={visible}
           expanded={expanded}
           flashPointId={flash?.kind === "highlight" ? flash.id : null}
           onToggleExpanded={() => setExpanded(!expanded)}
           onHighlightClick={showPoint}
           onStartAgain={() => ask("start")}
-          reply={<ReplyBox chat={chat} onChange={onReplyChange} onSend={onSendReply} />}
+          reply={
+            <ReplyBox
+              chat={chat}
+              open={replyOpen}
+              onOpen={() => openReply("nearest")}
+              onChange={onReplyChange}
+              onSend={onSendReply}
+            />
+          }
           confirm={
             confirming === "start" ? (
               <DiscardConfirm action="Start again" onConfirm={onStartAgain} onCancel={() => keepEditing("start-again-button")} />
@@ -172,7 +254,8 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
       >
         <div className="px-5 py-5 sm:px-6">
           <h2 ref={heading} tabIndex={-1} className="sr-only">
-            Review finished. {verdictTitle}. {confirmed} confirmed, {unclear} unclear, {missing} missing.
+            Review finished. {verdictTitle}. {confirmed} confirmed, {unclearWords(unclear, answeredIds.size)}, {missing}{" "}
+            missing.
           </h2>
 
           {/* Always on the page, so screen readers announce the line when it appears. */}
@@ -181,7 +264,7 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
               <p className="mb-5 flex animate-fade-in items-center gap-2.5 rounded-xl bg-brand-soft px-4 py-3 text-sm font-semibold text-primary">
                 <LoaderCircle aria-hidden="true" className="size-5 shrink-0 animate-spin motion-reduce:animate-none" />
                 {/* The quick check's Try again also updates the result, but there is no reply to check then. */}
-                {chat.pending?.kind === "reply" ? "Checking the reply…" : "Reviewing the message again…"}
+                {chat.updateKind === "reply" ? "Checking the reply…" : "Reviewing the message again…"}
               </p>
             )}
           </div>
@@ -192,15 +275,17 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
             inert={chat.updating}
             className={cn("space-y-5 transition-opacity duration-300 motion-reduce:transition-none", chat.updating && "opacity-60")}
           >
-            {result.notice !== null && (
+            {(result.notice !== null || retryError !== null) && (
               <div className="flex animate-pop flex-wrap items-center justify-between gap-3 rounded-xl border border-unclear/20 bg-unclear-bg px-4 py-3 text-sm text-ink">
-                <p className="flex min-w-0 flex-1 basis-56 items-start gap-2.5 break-words">
-                  <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-unclear" />
-                  <span className="min-w-0">{result.notice}</span>
-                </p>
+                {result.notice !== null && (
+                  <p className="flex min-w-0 flex-1 basis-56 items-start gap-2.5 break-words">
+                    <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-unclear" />
+                    <span className="min-w-0">{result.notice}</span>
+                  </p>
+                )}
                 {result.mode === "quick" && (
                   <Button
-                    id="retry-button"
+                    id={RETRY_ID}
                     type="button"
                     variant="outline"
                     onClick={() => ask("retry")}
@@ -210,20 +295,29 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
                     Try again
                   </Button>
                 )}
+                {retryError !== null && (
+                  <p
+                    role="alert"
+                    className="flex basis-full items-start gap-2 rounded-xl border border-destructive/40 bg-card px-3.5 py-2.5 leading-6 break-words text-ink"
+                  >
+                    <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+                    <span className="min-w-0">{retryError}</span>
+                  </p>
+                )}
               </div>
             )}
             {confirming === "retry" && (
-              <DiscardConfirm action="Try again" onConfirm={onRetry} onCancel={() => keepEditing("retry-button")} />
+              <DiscardConfirm action="Try again" onConfirm={retryNow} onCancel={() => keepEditing(RETRY_ID)} />
             )}
 
             <VerdictCard
               chat={chat}
               onShowQuestions={() => showTab("questions")}
               onShowBrief={() => showTab("brief")}
-              onAddReply={() => setJump({ elementId: "reply-box", block: "center" })}
+              onAddReply={() => openReply("center")}
             />
 
-            <SummaryLine summary={result.summary} />
+            <SummaryLine summary={result.summary} answered={answeredIds.size} />
             <ReceiptLine receipt={result.receipt} />
 
             <Tabs value={chat.tab} onValueChange={(value) => onTab(value as ResultTab)} className="min-w-0 gap-4">
@@ -242,7 +336,7 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
                   Questions
                   <span
                     aria-hidden="true"
-                    className="grid min-w-6 place-items-center rounded-full bg-brand-soft px-1.5 text-sm leading-6 font-semibold text-primary tabular-nums"
+                    className="grid min-w-6 place-items-center rounded-xl bg-brand-soft px-1.5 text-sm leading-6 font-semibold text-primary tabular-nums"
                   >
                     {draft.questions.length}
                   </span>
@@ -253,6 +347,7 @@ export function ResultView({ chat, onDraft, onTab, onReplyChange, onSendReply, o
                 <ReviewTab
                   points={result.points}
                   highlightedIds={highlightedIds}
+                  answeredIds={answeredIds}
                   flashPointId={flash?.kind === "point" ? flash.id : null}
                   onQuoteClick={showHighlight}
                 />
