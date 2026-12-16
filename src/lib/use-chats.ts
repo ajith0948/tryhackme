@@ -19,5 +19,6 @@ export function useChats() {
   }
 
   const active = state.chats.find((chat) => chat.id === state.activeId) ?? state.chats[0];
-  return { chats: state.chats, active, dispatch, send };
+  // `state` is what useSavedChats needs (the chats and which is open).
+  return { chats: state.chats, active, dispatch, send, state };
 }

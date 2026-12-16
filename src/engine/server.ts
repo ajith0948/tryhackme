@@ -27,7 +27,7 @@ export function createHandler(propose: ProposePoints): HandleReview {
 
     // Checked last, so a mistake does not use up the limit.
     const visitor = request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
-    if (!allowReview(visitor)) {
+    if (!(await allowReview(visitor))) {
       return fail(429, "rate_limited", "That's a lot of reviews. Please wait a while and try again.");
     }
 

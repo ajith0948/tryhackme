@@ -1,7 +1,14 @@
-import { describe, expect, test } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import { allowReview } from "../../../src/engine/rate-limit";
 import type { ProposePoints } from "../../../src/engine/review";
 import { createHandler } from "../../../src/engine/server";
+
+// These tests use the memory limiter, whatever keys the laptop has.
+beforeAll(() => {
+  for (const name of ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_URL", "KV_REST_API_TOKEN"]) vi.stubEnv(name, "");
+});
 
 const broken: ProposePoints = async () => {
   throw new Error("no AI");
@@ -56,10 +63,29 @@ describe("the limit of 30 reviews an hour", () => {
     expect((await post('{"text":"need a site"}')).status).toBe(200);
   });
 
-  test("it opens again after an hour", () => {
+  test("it opens again after an hour", async () => {
     const start = 1_000_000;
-    for (let i = 0; i < 30; i++) expect(allowReview("later", start)).toBe(true);
-    expect(allowReview("later", start + 3_599_999)).toBe(false);
-    expect(allowReview("later", start + 3_600_000)).toBe(true);
+    for (let i = 0; i < 30; i++) expect(await allowReview("later", start)).toBe(true);
+    expect(await allowReview("later", start + 3_599_999)).toBe(false);
+    expect(await allowReview("later", start + 3_600_000)).toBe(true);
+  });
+});
+
+describe("what the engine may import", () => {
+  /** Every .ts file under src/engine. */
+  function files(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? files(join(dir, entry.name)) : entry.name.endsWith(".ts") ? [join(dir, entry.name)] : [],
+    );
+  }
+
+  test("nothing in src/engine imports better-auth or pg, and the only account file it uses is the limiter", () => {
+    for (const file of files(join(__dirname, "../../../src/engine"))) {
+      const imports = [...readFileSync(file, "utf8").matchAll(/from\s+["']([^"']+)["']/g)].map((match) => match[1]);
+      for (const name of imports) {
+        expect(name, file).not.toMatch(/^(better-auth|pg|@better-auth|@upstash|nodemailer)/);
+        if (/accounts/.test(name)) expect(name, file).toMatch(/accounts\/limiter$/);
+      }
+    }
   });
 });

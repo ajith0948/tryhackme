@@ -75,7 +75,8 @@ highlights have a solid underline, and Unclear ones a dotted underline.
 | Looks like a chat | This looks like a chat. For now, paste only the client's messages, so your own words are never mistaken for theirs. |
 | Not a project | This doesn't look like a project request. Try a sample? |
 | Over 5,000 characters | Trim this to the request itself. |
-| Privacy note | Don't paste passwords or payment details. We hide emails and phone numbers, and store nothing. Your text goes to Google's Gemini AI (free plan), which may use it to improve its products. |
+| Privacy note (guest) | Don't paste passwords or payment details. We hide email addresses, Indian mobile numbers and phone numbers that start with +. We store your text only if you log in. Your text goes to Google's Gemini AI (free plan), which may use it to improve its products. |
+| Privacy note (logged in) | Don't paste passwords or payment details. We hide email addresses, Indian mobile numbers and phone numbers that start with +. Your chats are saved to your account, encrypted. Your text goes to Google's Gemini AI (free plan), which may use it to improve its products. |
 | While working | Reading the message… then Checking every quote… |
 | Failed | Something went wrong. Your text is still here. [Try again] |
 | Receipt | Checked by code: AI proposed {n} · {n} verified · {n} rejected |

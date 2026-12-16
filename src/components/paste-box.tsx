@@ -14,12 +14,14 @@ interface PasteBoxProps {
   onReview(): void;
   /** Put the cursor in the box when it appears. */
   autoFocus?: boolean;
+  /** Logged in: chats are stored, so the privacy note must say so. */
+  saved?: boolean;
 }
 
 const STEPS = ["Paste the message", "Check the points", "Send questions"];
 
 /** The left card before a review: the message box, instant warnings, samples and the privacy note. */
-export function PasteBox({ text, onChange, onReview, autoFocus = false }: PasteBoxProps) {
+export function PasteBox({ text, onChange, onReview, autoFocus = false, saved = false }: PasteBoxProps) {
   const scan = quickScan(text);
   const empty = text.trim() === "";
   const tooLong = text.length > MAX_CHARS;
@@ -123,8 +125,10 @@ export function PasteBox({ text, onChange, onReview, autoFocus = false }: PasteB
         <div className="flex gap-3 rounded-xl bg-brand-soft/60 p-4 text-sm leading-relaxed text-muted-foreground">
           <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand" />
           <p>
-            Don&apos;t paste passwords or payment details. We hide emails and phone numbers, and store nothing. Your text
-            goes to Google&apos;s Gemini AI (free plan), which may use it to improve its products.
+            {saved
+              ? "Don't paste passwords or payment details. We hide email addresses, Indian mobile numbers and phone numbers that start with +. Your chats are saved to your account, encrypted. "
+              : "Don't paste passwords or payment details. We hide email addresses, Indian mobile numbers and phone numbers that start with +. We store your text only if you log in. "}
+            Your text goes to Google&apos;s Gemini AI (free plan), which may use it to improve its products.
           </p>
         </div>
 

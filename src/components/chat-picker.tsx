@@ -12,6 +12,8 @@ interface ChatPickerProps {
   onNew(): void;
   onOpen(chat: Chat): void;
   onDelete(chat: Chat): void;
+  /** Logged in: the other chats are inside the select, so the line under it says so. */
+  loggedIn?: boolean;
 }
 
 /** "{title} · {status}", with a dot in front when a result came in that the user has not seen. */
@@ -25,9 +27,15 @@ function optionText(chat: Chat): string {
  * On a phone there is no sidebar. The Chat select gets a whole row, so the title has room, with the open chat's
  * status under it. New chat and Delete this chat sit on the row below.
  */
-export function ChatPicker({ chats, activeId, onNew, onOpen, onDelete }: ChatPickerProps) {
+export function ChatPicker({ chats, activeId, onNew, onOpen, onDelete, loggedIn = false }: ChatPickerProps) {
   const active = chats.find((chat) => chat.id === activeId);
   const status = active ? chatStatusLine(active) : "";
+  // On a phone an empty chat looks like the only chat. Say where the saved ones are.
+  const others = chats.length - 1;
+  const line =
+    loggedIn && status === "Empty" && others > 0
+      ? `Empty. ${others} more ${others === 1 ? "chat" : "chats"} in this list.`
+      : status;
 
   return (
     <div className="flex flex-col gap-3">
@@ -54,7 +62,7 @@ export function ChatPicker({ chats, activeId, onNew, onOpen, onDelete }: ChatPic
         </select>
         {status !== "" && (
           <p id={STATUS_ID} className="mt-1 truncate px-1 text-sm text-muted-foreground">
-            {status}
+            {line}
           </p>
         )}
       </div>

@@ -29,7 +29,7 @@ Tick only what works on the live link. Delete anything that does not.
 - [ ] Up to 7 questions in priority order, editable and reorderable
 - [ ] One-click copy for the brief, the checklist and the questions
 - [ ] Quick check that still works when the AI is unavailable
-- [ ] Emails and phone numbers hidden before the AI sees the message
+- [ ] Emails, Indian mobile numbers and + numbers hidden before the AI sees the message
 
 ## 5. Technology and implementation
 

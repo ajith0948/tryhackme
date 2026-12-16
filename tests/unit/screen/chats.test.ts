@@ -618,3 +618,64 @@ describe("questions after a reply", () => {
     expect(questionsText(draft).startsWith("Hi! A few quick questions before I start:")).toBe(true);
   });
 });
+
+describe("logging in and out", () => {
+  const saved = (id: string, text: string): Chat => ({ ...emptyChat(id), text });
+
+  test("load puts the account's chats after the open ones and keeps the open chat open", () => {
+    const open = run(initialChats(), { type: "setText", id: FIRST_CHAT_ID, text: "Need a logo" }, { type: "new", id: "b" });
+    const state = run(open, { type: "load", chats: [saved("x", "one"), saved("y", "two")] });
+    expect(state.chats.map((c) => c.id)).toEqual(["b", FIRST_CHAT_ID, "x", "y"]);
+    expect(state.activeId).toBe("b");
+  });
+
+  test("an empty open chat stays open and on top", () => {
+    const state = run(initialChats(), { type: "load", chats: [saved("x", "one")] });
+    expect(state.chats.map((c) => c.id)).toEqual([FIRST_CHAT_ID, "x"]);
+    expect(state.activeId).toBe(FIRST_CHAT_ID);
+  });
+
+  test("a saved chat with the same id as an open one is not added: the open one stays", () => {
+    const open = run(initialChats(), { type: "setText", id: FIRST_CHAT_ID, text: "what I typed just now" });
+    const state = run(open, { type: "load", chats: [saved(FIRST_CHAT_ID, "old"), saved("x", "one")] });
+    expect(state.chats.map((c) => c.id)).toEqual([FIRST_CHAT_ID, "x"]);
+    expect(chat(state, FIRST_CHAT_ID).text).toBe("what I typed just now");
+  });
+
+  test("the same id is never shown twice, even when the account sends it twice", () => {
+    const state = run(initialChats(), { type: "load", chats: [saved("x", "first"), saved("x", "second")] });
+    expect(state.chats.filter((c) => c.id === "x")).toHaveLength(1);
+    expect(chat(state, "x").text).toBe("first");
+  });
+
+  test("loading nothing new changes nothing", () => {
+    const state = initialChats();
+    expect(chatsReducer(state, { type: "load", chats: [] })).toBe(state);
+    expect(chatsReducer(state, { type: "load", chats: [emptyChat(FIRST_CHAT_ID)] })).toBe(state);
+  });
+
+  test("a loaded chat works like any other (open, change, delete, undo)", () => {
+    const done = { ...chat(reviewed()), id: "x" };
+    const state = run(initialChats(), { type: "load", chats: [done] }, { type: "open", id: "x" }, { type: "setTab", id: "x", tab: "brief" });
+    expect(chat(state, "x").tab).toBe("brief");
+    expect(run(state, { type: "remove", id: "x", fallbackId: "z" }).chats.map((c) => c.id)).toEqual([FIRST_CHAT_ID]);
+  });
+
+  test("reset leaves one fresh empty chat, open, and drops every other", () => {
+    const busy = run(reviewed(), { type: "new", id: "b" }, { type: "setText", id: "b", text: "more" });
+    const state = run(busy, { type: "reset", id: "fresh" });
+    expect(state.chats).toEqual([emptyChat("fresh")]);
+    expect(state.activeId).toBe("fresh");
+  });
+
+  test("a review answer that arrives after a reset is ignored", () => {
+    const sent = run(
+      initialChats(),
+      { type: "setText", id: FIRST_CHAT_ID, text: "Need a logo" },
+      { type: "send", id: FIRST_CHAT_ID, token: "t1", kind: "first" },
+      { type: "reset", id: "fresh" },
+    );
+    const state = chatsReducer(sent, { type: "answer", id: FIRST_CHAT_ID, token: "t1", outcome: ok(EXPECTED_BAKERY) });
+    expect(state).toBe(sent);
+  });
+});

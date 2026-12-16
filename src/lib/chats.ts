@@ -1,8 +1,10 @@
 /**
  * Several chats at once, like a chat app: one chat per client conversation.
  *
- * Chats live only in this browser tab's memory (React state). Nothing is saved anywhere, so closing or refreshing
- * the tab clears them. That keeps product rule 6: the client's text is never stored.
+ * Chats live in this browser tab's memory (React state). A guest's chats are kept only there: closing or refreshing
+ * the tab clears them, and no server stores them (a review sends the text to /api/review, which keeps nothing). For
+ * someone who is logged in, use-saved-chats.ts keeps a copy, encrypted, in their account, and the two actions `load`
+ * and `reset` below bring chats in and out.
  *
  * A chat can go on after the first review: the client answers the questions, the user pastes the reply, and the
  * whole conversation is reviewed again. The engine only ever sees plain text, so the turns are joined with a blank
@@ -64,7 +66,11 @@ export type ChatsAction =
   | { type: "seen"; id: string }
   | { type: "startAgain"; id: string }
   | { type: "send"; id: string; token: string; kind: SendKind }
-  | { type: "answer"; id: string; token: string; outcome: ReviewOutcome };
+  | { type: "answer"; id: string; token: string; outcome: ReviewOutcome }
+  /** Logging in: the account's chats come after the chats already open. One with an id that is open is not added. */
+  | { type: "load"; chats: Chat[] }
+  /** Logging out, or another person logging in: every chat goes, and one fresh empty chat is left. */
+  | { type: "reset"; id: string };
 
 /** The first chat's id is fixed, so the page renders the same on the server and in the browser. */
 export const FIRST_CHAT_ID = "chat-1";
@@ -433,5 +439,13 @@ export function chatsReducer(state: ChatsState, action: ChatsAction): ChatsState
         }
         return withResult(chat, outcome.result);
       });
+    case "load": {
+      // The open chats stay on top and the open chat stays open, empty or not. An id is never shown twice.
+      const seen = new Set(state.chats.map((chat) => chat.id));
+      const added = action.chats.filter((chat) => !seen.has(chat.id) && seen.add(chat.id));
+      return added.length === 0 ? state : { ...state, chats: [...state.chats, ...added] };
+    }
+    case "reset":
+      return { chats: [emptyChat(action.id)], activeId: action.id };
   }
 }

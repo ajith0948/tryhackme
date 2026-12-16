@@ -1,15 +1,12 @@
-/** At most 30 reviews an hour for each visitor. Kept in memory, so a restart clears it. */
-const LIMIT = 30;
-const HOUR_MS = 3_600_000;
-const MAX_VISITORS = 5_000;
+/**
+ * At most 30 reviews an hour for each visitor. The count is kept by the shared limiter: in Redis when it is set up,
+ * so every server agrees, and in memory otherwise (a restart clears it). A Redis failure never stops a review.
+ */
+import { hit } from "../accounts/limiter";
 
-const reviews = new Map<string, number[]>();
+const LIMIT = { max: 30, windowSeconds: 3_600 };
 
-export function allowReview(visitor: string, now: number = Date.now()): boolean {
-  if (reviews.size > MAX_VISITORS) reviews.clear();
-  const recent = (reviews.get(visitor) ?? []).filter((time) => now - time < HOUR_MS);
-  const allowed = recent.length < LIMIT;
-  if (allowed) recent.push(now);
-  reviews.set(visitor, recent);
-  return allowed;
+/** `now` is only for tests. */
+export async function allowReview(visitor: string, now: number = Date.now()): Promise<boolean> {
+  return (await hit(`review:${visitor}`, LIMIT, now)).allowed;
 }

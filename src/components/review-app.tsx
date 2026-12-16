@@ -22,6 +22,8 @@ interface ReviewAppProps {
    * arrives meanwhile is announced and marked seen only when the page is shown again.
    */
   visible?: boolean;
+  /** Logged in: chats are stored, so the privacy note must say so. */
+  loggedIn?: boolean;
 }
 
 type DoneChat = Chat & { result: ReviewResult; draft: Draft };
@@ -31,7 +33,7 @@ function isDone(chat: Chat): chat is DoneChat {
 }
 
 /** The workspace page for one chat: a heading, then two cards side by side (one column on a phone). */
-export function ReviewApp({ chat, dispatch, send, focusPaste, visible = true }: ReviewAppProps) {
+export function ReviewApp({ chat, dispatch, send, focusPaste, visible = true, loggedIn = false }: ReviewAppProps) {
   const { id } = chat;
   // After "Start again" the cursor goes back into the box. On the first visit it must not, or phones open the keyboard.
   const [startedAgain, setStartedAgain] = useState(false);
@@ -109,6 +111,7 @@ export function ReviewApp({ chat, dispatch, send, focusPaste, visible = true }: 
               onChange={(text) => dispatch({ type: "setText", id, text })}
               onReview={review}
               autoFocus={(focusPaste || startedAgain) && chat.status === "editing"}
+              saved={loggedIn}
             />
             <EmptyResults />
           </>

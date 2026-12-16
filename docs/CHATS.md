@@ -8,16 +8,19 @@ Two features, asked for by the team on 13 December:
    same chat, and BriefReady checks it together with the first message. Then it says plainly: **good to go**, or
    which questions are still open. No more copying the old message and the reply together by hand.
 
-Keep both simple. **No database, no login, no localStorage or sessionStorage.** Chats live in the page's memory
-(React state) only, so closing or refreshing the tab clears them. That also keeps product rule 6: the client's text
-is never stored. The screen says so.
+Keep both simple. **No localStorage or sessionStorage.** Chats live in the page's memory (React state). For a guest
+that is the only place, so closing or refreshing the tab clears them, and the screen says so.
+
+**Since 15 December** someone who logs in keeps their chats: a copy is saved, encrypted, in their account. Nothing
+in this document changes for a guest. How saving works, and what the screen says about it, is in
+[ACCOUNTS.md](ACCOUNTS.md).
 
 ## How it works
 
 - `src/lib/chats.ts` holds everything about chats as plain functions (tested in `tests/unit/screen/chats.test.ts`):
   the `Chat` type, `chatsReducer`, `requestText`, `conversationText`, `turnStarts`, `chatTitle`, `chatStatusLine`,
   `verdict`, `fromLatestReply`, `answeredLater`, `replySummary`, `topicName`, `replyFits`.
-- `src/lib/use-chats.ts` is the React hook: `useChats()` returns `{ chats, active, dispatch, send }`.
+- `src/lib/use-chats.ts` is the React hook: `useChats()` returns `{ chats, active, state, dispatch, send }`.
   `send(chat, kind)` posts to `/api/review` and stores the answer in that chat, even if the user has opened
   another chat meanwhile. An answer that is no longer awaited (Start again, or a newer request) is ignored. An
   empty reply is never sent (the hook and the reducer both refuse it).
@@ -59,7 +62,8 @@ habits kept "good to go" out of reach. Fix them in `src/engine`, with tests, and
 | **Chats** list (label "Chats", which also names the list for screen readers) | Newest first. Each row: the title (`chatTitle`, one line, cut with …; the full title shows on hover) and the status line (`chatStatusLine`). The open chat is highlighted. A small dot ("New result" on hover, ", new result" for screen readers) means a result came in that the user has not seen. When the list is longer than the space, it scrolls, with a fade at the bottom while more is hidden below, and a fade at the top once it is scrolled |
 | Delete button on each row | Icon only, named "Delete chat: {title}". It sits over the end of the row, so the title gets the whole width. Shows on hover or focus on a laptop, always on touch screens. Deletes at once and shows the toast **Chat deleted**, with the chat's title under it and an **Undo** button (44 pixels tall). Focus moves to the chat now in its place, or to New chat |
 | **Menu** label, then the menu (unchanged) | Review a message, How it works, About BriefReady |
-| Note at the bottom | **Chats stay in this tab. Refreshing clears them.** |
+| Note at the bottom | Guest: **Chats stay in this tab. Refreshing clears them.** and, if login is switched on, **Log in to keep them**. Logged in: whether the chats are saved (the words are in ACCOUNTS.md) |
+| Account button, under the note | **Log in**, or the person's initial and name. Opens the login card on the About page. Not there while login is switched off |
 
 The sidebar is 256 pixels wide, 288 from 1024 pixels up.
 
@@ -74,6 +78,9 @@ Under the menu row, on the workspace page only:
   a result came in that the user has not seen). 16px text, so phones do not zoom in.
 - Under it, the open chat's status line, which is also the select's description for screen readers.
 - Then a wide **New chat** button and a **Delete** button (named **Delete this chat**). Both 44 pixels tall.
+- When logged in, the line that says whether the chats are saved.
+
+The account button is at the top right, beside the name of the site, on every page.
 
 Nothing wider than 360 pixels.
 

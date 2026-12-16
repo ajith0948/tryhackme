@@ -1,0 +1,48 @@
+/** The types the server half and the screen half of accounts share. See docs/ACCOUNTS.md. */
+
+/** Which ways to log in are switched on. All false when the keys are missing: the site is then guest-only. */
+export interface LoginMethods {
+  email: boolean;
+  google: boolean;
+  github: boolean;
+}
+
+export interface AccountUser {
+  id: string;
+  name: string;
+  email: string;
+  /** false for someone who only uses Google or GitHub. They delete their account without typing a password. */
+  hasPassword: boolean;
+}
+
+/** What the whole app knows about who is logged in. */
+export interface Account {
+  user: AccountUser | null;
+  /** True until the first answer. Later checks (coming back to the tab) do not turn it on again. */
+  loading: boolean;
+  /** Asks the server again, from the database. For when a save was refused because the login is gone. */
+  refresh(): void;
+}
+
+export type AccountErrorCode =
+  | "wrong_login"
+  | "not_verified"
+  | "too_many"
+  | "weak_password"
+  | "bad_email"
+  | "link_expired"
+  | "log_in_again"
+  | "cancelled"
+  | "not_set_up"
+  | "blocked"
+  | "failed";
+
+/** `message` is one plain sentence, ready to show. Nothing in account-client ever throws. */
+export type AccountOutcome = { ok: true } | { ok: false; code: AccountErrorCode; message: string };
+
+export type SocialProvider = "google" | "github";
+
+export const MIN_PASSWORD = 10;
+export const MAX_PASSWORD = 128;
+/** The longest name sign-up takes. The screen cuts to it, and the server refuses more. */
+export const MAX_NAME = 100;

@@ -45,8 +45,11 @@ A judge must finish this without help, on a laptop or a phone.
 - [ ] Copy the brief, the checklist and the questions
 - [ ] If the AI is down, the quick check still gives a result
 
-**Not now:** logins, saved projects, file uploads, dark mode, a database, and the three Round 3
-improvements (proof chain, only the client confirms, questions in the client's language).
+**Added on 15 December:** login and saved chats, with a database for them. Login is optional and a review never needs
+it. See [ACCOUNTS.md](ACCOUNTS.md).
+
+**Not now:** file uploads, dark mode, and the three Round 3 improvements (proof chain, only the client confirms,
+questions in the client's language).
 
 ## Two worked examples
 
