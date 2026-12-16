@@ -40,6 +40,6 @@ Never use Fable: on a Pro plan it can cost extra money.
 3. A vague word ("modern", "ASAP") is never part of a Confirmed point.
 4. The AI never writes the brief, the checklist or the questions. Our code does.
 5. If the AI fails, the user still gets a result (the quick check). Never a dead screen.
-6. The client's text is never stored and never logged.
+6. The client's text is never logged. It is stored only for people who log in, encrypted, and they can delete it.
 
 @AGENTS.md

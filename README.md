@@ -33,7 +33,7 @@ Why you can trust it:
 
 ## Run it
 
-You need [Node.js](https://nodejs.org) 22.12 or newer, or 24.7 or newer if you want login to work too.
+You need [Node.js](https://nodejs.org) version 24, 24.7 or newer. The password protection needs it.
 
 ```
 npm install
