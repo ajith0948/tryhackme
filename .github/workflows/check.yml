@@ -1,0 +1,50 @@
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17
+        # The database password is a throwaway for the test only.
+        env:
+          POSTGRES_USER: brief
+          POSTGRES_PASSWORD: brief
+          POSTGRES_DB: briefready_unit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U brief -d briefready_unit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_URL: postgres://brief:brief@localhost:5432/briefready_unit
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run check

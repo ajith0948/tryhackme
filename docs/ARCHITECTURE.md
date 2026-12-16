@@ -50,6 +50,21 @@ Only people who are logged in can use the app (`/app`). A visitor sees the landi
 
 Without the keys nobody can log in, and the login card says that login is not switched on yet.
 
+## Health check
+
+`GET /api/health` answers `{"ok": ..., "database": "ok" | "down" | "off", "redis": "ok" | "down" | "off"}`. The status is
+`503` only when the database is down. The answer is kept for 30 seconds.
+
+## Sample cache
+
+Redis keeps the AI's raw reply for our own three sample messages, for 24 hours. Every point in a cached reply is still
+checked by our code. A client's text is never put in Redis.
+
+## GitHub Actions
+
+`.github/workflows/check.yml` runs on every push and pull request: lint, the tests against a Postgres database, and the
+build. It needs no keys.
+
 ## The stack
 
 | Part | Choice |

@@ -60,6 +60,12 @@ export function redisKeys(): { url: string; token: string } | null {
   return url && token ? { url, token } : null;
 }
 
+/** Cloudflare Turnstile (the robot check). Both keys or none. */
+export function turnstileKeys(): { siteKey: string; secretKey: string } | null {
+  const keys = pair("TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY");
+  return keys ? { siteKey: keys.first, secretKey: keys.second } : null;
+}
+
 export const redisOn = (): boolean => redisKeys() !== null;
 
 export const isProduction = (): boolean => process.env.NODE_ENV === "production";
@@ -76,10 +82,12 @@ export const emailCanBeSent = (): boolean => gmail() !== null || isDevelopment()
 
 export function loginMethods(): LoginMethods {
   const ready = accountsReady();
+  const email = ready && emailCanBeSent();
   return {
-    email: ready && emailCanBeSent(),
+    email,
     google: ready && pair("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET") !== null,
     github: ready && pair("GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET") !== null,
+    turnstileSiteKey: email ? (turnstileKeys()?.siteKey ?? null) : null,
   };
 }
 

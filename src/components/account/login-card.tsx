@@ -20,6 +20,7 @@ import {
   type Failure,
 } from "./account-parts";
 import { cn } from "@/lib/utils";
+import { Turnstile } from "./turnstile";
 
 export type AuthView = "login" | "signup" | "code" | "forgot" | "reset";
 
@@ -31,6 +32,12 @@ export interface LoginCardProps {
 
 /** Seconds to wait before a new code can be asked for. */
 const RESEND_WAIT = 30;
+
+const ROBOT_MISSING: Failure = {
+  ok: false,
+  code: "robot_check",
+  message: "Please finish the security check, then try again.",
+};
 
 export function LoginCard({ methods, initialView }: LoginCardProps) {
   const anyOn = methods.email || methods.google || methods.github;
@@ -47,6 +54,18 @@ export function LoginCard({ methods, initialView }: LoginCardProps) {
   const [waiting, setWaiting] = useState(false);
   // Which social button was pressed, so a blocked window can offer the same tab for that one.
   const [provider, setProvider] = useState<SocialProvider | null>(null);
+  // The security check (only when the site has a key): its answer, which box is on screen, and whether it failed to load.
+  const [robotToken, setRobotToken] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+  const [robotFailed, setRobotFailed] = useState(false);
+  const siteKey = methods.turnstileSiteKey;
+  // A check answer works once: the box starts over after each request, good or bad.
+  const spent = () => setRound((r) => r + 1);
+  function takeRobotToken(token: string | null) {
+    setRobotToken(token);
+    // Cloudflare tries again by itself after a failure. Once it works, the "could not load" line goes away.
+    if (token) setRobotFailed(false);
+  }
   const noteRef = useRef<HTMLParagraphElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const { busy, error, setError, send } = useSend();
@@ -84,6 +103,7 @@ export function LoginCard({ methods, initialView }: LoginCardProps) {
     setPassword("");
     setNewPassword("");
     setCode("");
+    setRobotToken(null);
   }
 
   function submitLogin(e: FormEvent) {
@@ -113,8 +133,12 @@ export function LoginCard({ methods, initialView }: LoginCardProps) {
       setError(problem);
       return;
     }
+    if (siteKey && !robotToken) {
+      setError(ROBOT_MISSING);
+      return;
+    }
     void send(
-      () => signUp({ name, email, password }),
+      () => signUp({ name, email, password, robotToken: robotToken ?? undefined }).finally(spent),
       () => {
         setCode("");
         setWait(RESEND_WAIT);
@@ -135,8 +159,12 @@ export function LoginCard({ methods, initialView }: LoginCardProps) {
   function submitForgot(e: FormEvent) {
     e.preventDefault();
     setNote(null);
+    if (siteKey && !robotToken) {
+      setError(ROBOT_MISSING);
+      return;
+    }
     void send(
-      () => requestReset(email),
+      () => requestReset(email, robotToken ?? undefined).finally(spent),
       () => {
         setCode("");
         setWait(RESEND_WAIT);
@@ -163,7 +191,12 @@ export function LoginCard({ methods, initialView }: LoginCardProps) {
   function askNewCode() {
     if (wait > 0 || busy) return;
     setNote(null);
-    const ask = view === "reset" ? requestReset(email) : resendCode(email);
+    const reset = view === "reset";
+    if (reset && siteKey && !robotToken) {
+      setError(ROBOT_MISSING);
+      return;
+    }
+    const ask = reset ? requestReset(email, robotToken ?? undefined).finally(spent) : resendCode(email);
     void send(
       () => ask,
       () => {
@@ -217,6 +250,18 @@ export function LoginCard({ methods, initialView }: LoginCardProps) {
 
   const waitLabel = wait > 0 ? `Send a new code in ${wait} seconds` : "Send a new code";
 
+  // Only where an email goes to any address typed: sign up, forgot password, and a new code for the reset.
+  const robotBox = siteKey ? (
+    <div className="flex flex-col gap-2">
+      <Turnstile siteKey={siteKey} round={round} onToken={takeRobotToken} onFail={() => setRobotFailed(true)} />
+      {robotFailed ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          The security check could not load. Turn off your ad blocker for this site and reload the page.
+        </p>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <section aria-label="Your account" className="rounded-2xl border bg-white p-6 shadow-panel sm:p-8">
       {screen === "off" ? (
@@ -259,6 +304,7 @@ export function LoginCard({ methods, initialView }: LoginCardProps) {
                   </button>
                 </div>
               ) : null}
+              {screen === "signup" ? robotBox : null}
               <ErrorLine outcome={error}>{blockedHelp}</ErrorLine>
               <button type="submit" aria-disabled={busy} className={primaryClass}>
                 {screen === "signup"
@@ -331,6 +377,7 @@ export function LoginCard({ methods, initialView }: LoginCardProps) {
           </h1>
           <p className={bodyClass}>Type your email and we will send you a code to set a new password.</p>
           <TextField label="Email" type="email" autoComplete="email" value={email} onChange={setEmail} />
+          {robotBox}
           <ErrorLine outcome={error}>
             {error?.code === "not_registered" ? (
               <Link href="/signup" className={linkClass}>
@@ -372,6 +419,7 @@ export function LoginCard({ methods, initialView }: LoginCardProps) {
           <button type="submit" aria-disabled={busy} className={primaryClass}>
             {busy ? "Saving…" : "Change password and log in"}
           </button>
+          {robotBox}
           <button type="button" aria-disabled={busy || wait > 0} onClick={askNewCode} className={secondaryClass}>
             {waitLabel}
           </button>

@@ -49,6 +49,7 @@ With no keys, the app cannot be used: the login card says **"Login is not switch
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Optional |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub sign-in. Optional |
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Sends the codes. Needed for email sign-up and forgot password. Also read as `G_MAIL_ID`, `APP_PASSWORD` (the names the team already uses) |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile, the robot check on sign up and forgot password. Optional. See "Cloudflare Turnstile" below |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Rate limits. Also read as `KV_REST_API_URL`, `KV_REST_API_TOKEN` (Vercel's names) |
 
 `accountsReady` = `DATABASE_URL`, `BETTER_AUTH_SECRET` and a valid `CHATS_KEY` are set.
@@ -236,6 +237,24 @@ None of them throws. `AccountOutcome` is `{ ok: true } | { ok: false; code: Acco
 | No keys yet | "Login is not switched on yet." |
 | Delete account (profile menu) | "Your account and all your chats are deleted for good." (password box if they have one) |
 
+## Cloudflare Turnstile
+
+Turnstile is a check that stops robots. It runs on **sign up** and **forgot password**, the two places that send an email
+to any address a visitor types. A visitor ticks a small box (or passes it silently) before the request is sent.
+
+- Two keys: `TURNSTILE_SITE_KEY` (shown on the page) and `TURNSTILE_SECRET_KEY` (checked on the server, never shown).
+- Get them free at https://dash.cloudflare.com: **Turnstile**, **Add widget**. Add the hostnames `localhost` and your
+  live address.
+- The same two keys must be on Vercel, in Environment Variables, as on the laptop.
+- Without both keys the check is off, and the site works exactly as before, with no box.
+- To try it without a real widget, Cloudflare has public test keys:
+  - site key `1x00000000000000000000AA`, secret key `1x0000000000000000000000000000000AA`: always passes
+  - secret key `2x0000000000000000000000000000000AA`: always fails
+- A Turnstile token works once and for 5 minutes.
+
+We do not put Cloudflare's CDN in front of the site. That would need our own domain, Vercel already has a CDN, and our
+limits read the visitor's address as Vercel sees it.
+
 ## Switching it on
 
 Do this once. It takes about 30 minutes, and everything here has a free plan. Websites move their buttons around: if a
@@ -286,6 +305,11 @@ The site sends its codes from a Gmail account. A personal account works. A schoo
 If you change your Google password, the app password stops working. Make a new one then.
 
 On a laptop you can skip this step: the emails are printed in the terminal instead.
+
+### 4b. Robot check (Turnstile, optional)
+
+Skip this to run without it. To switch it on, make the two Turnstile keys and put them after `TURNSTILE_SITE_KEY=` and
+`TURNSTILE_SECRET_KEY=`. Steps are in "Cloudflare Turnstile" above.
 
 ### 5. Log in with Google
 

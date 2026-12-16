@@ -79,12 +79,12 @@ describe("what the engine may import", () => {
     );
   }
 
-  test("nothing in src/engine imports better-auth or pg, and the only account file it uses is the limiter", () => {
+  test("nothing in src/engine imports better-auth or pg, and the only account files it uses are the limiter and Redis", () => {
     for (const file of files(join(__dirname, "../../../src/engine"))) {
       const imports = [...readFileSync(file, "utf8").matchAll(/from\s+["']([^"']+)["']/g)].map((match) => match[1]);
       for (const name of imports) {
         expect(name, file).not.toMatch(/^(better-auth|pg|@better-auth|@upstash|nodemailer)/);
-        if (/accounts/.test(name)) expect(name, file).toMatch(/accounts\/limiter$/);
+        if (/accounts/.test(name)) expect(name, file).toMatch(/accounts\/(limiter|redis)$/);
       }
     }
   });

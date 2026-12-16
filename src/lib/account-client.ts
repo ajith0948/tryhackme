@@ -42,6 +42,7 @@ const WORDS: Record<AccountErrorCode, string> = {
   not_set_up: "Login is not switched on yet.",
   blocked: "Your browser blocked the small login window.",
   failed: "Something went wrong. Please try again.",
+  robot_check: "Please finish the security check, then try again.",
 };
 
 function fail(code: AccountErrorCode, message: string = WORDS[code]): AccountOutcome {
@@ -71,6 +72,10 @@ function fromError(error: ClientError): AccountOutcome {
   if (error?.status === 429) return fail("too_many");
   if (error?.status === 503) return fail("not_set_up");
   switch (error?.code) {
+    // The security check is missing, or its answer was refused or already used.
+    case "MISSING_RESPONSE":
+    case "VERIFICATION_FAILED":
+      return fail("robot_check");
     case "INVALID_EMAIL_OR_PASSWORD":
       return fail("wrong_login");
     case "EMAIL_NOT_VERIFIED":
@@ -204,8 +209,17 @@ export function signIn(input: { email: string; password: string }): Promise<Acco
   return loggingIn(() => auth().signIn.email({ email: input.email.trim(), password: input.password }));
 }
 
-/** ok = a 6-digit code was emailed. */
-export function signUp(input: { name: string; email: string; password: string }): Promise<AccountOutcome> {
+/** The security check's answer goes in its own header. No answer, no header. */
+const robotOptions = (robotToken?: string) =>
+  robotToken ? { fetchOptions: { headers: { "x-captcha-response": robotToken } } } : {};
+
+/** ok = a 6-digit code was emailed. robotToken is the security check's answer, when the site has one. */
+export function signUp(input: {
+  name: string;
+  email: string;
+  password: string;
+  robotToken?: string;
+}): Promise<AccountOutcome> {
   if (input.password.length < MIN_PASSWORD || input.password.length > MAX_PASSWORD) {
     return Promise.resolve(fail("weak_password"));
   }
@@ -213,7 +227,7 @@ export function signUp(input: { name: string; email: string; password: string })
   // Better Auth wants a name. Someone who left it empty gets the first part of their email.
   // The server refuses a name over MAX_NAME, so a long one is cut here.
   const name = (input.name.trim() || email.split("@")[0] || "BriefReady user").slice(0, MAX_NAME);
-  return run(() => auth().signUp.email({ name, email, password: input.password }));
+  return run(() => auth().signUp.email({ name, email, password: input.password, ...robotOptions(input.robotToken) }));
 }
 
 /** ok = the email is confirmed AND the person is logged in. The password is sent too: the server checks it first. */
@@ -234,8 +248,8 @@ export function resendCode(email: string): Promise<AccountOutcome> {
 }
 
 /** ok = a code was emailed. "not_registered" for an email nobody signed up with. */
-export function requestReset(email: string): Promise<AccountOutcome> {
-  return run(() => auth().emailOtp.requestPasswordReset({ email: email.trim() }));
+export function requestReset(email: string, robotToken?: string): Promise<AccountOutcome> {
+  return run(() => auth().emailOtp.requestPasswordReset({ email: email.trim(), ...robotOptions(robotToken) }));
 }
 
 /** ok = the password changed AND the person is logged in with it. */

@@ -52,6 +52,8 @@ the engine answers at `/api/review`. Without a key you still get the quick check
 
 **Login and saved chats** need their keys, and the app cannot be used without them (the engine and `npm run review` still work). To switch them
 on, follow "Switching it on" in [docs/ACCOUNTS.md](docs/ACCOUNTS.md).
+An optional Cloudflare Turnstile robot check on sign up and forgot password is described there too ("Cloudflare Turnstile").
+Health check, sample cache and the GitHub Actions check are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Optional: set `AI_PROVIDER=ollama` to use a local Qwen 2.5 7B model through [Ollama](https://ollama.com) instead.
 

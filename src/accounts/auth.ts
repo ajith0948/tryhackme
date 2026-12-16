@@ -4,6 +4,7 @@
  */
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { APIError, createAuthMiddleware, getIP, getSessionFromCtx } from "better-auth/api";
+import { captcha } from "better-auth/plugins/captcha";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { after } from "next/server";
 import { Pool } from "pg";
@@ -18,6 +19,7 @@ import {
   onVercel,
   socialKeys,
   trustedOrigins,
+  turnstileKeys,
 } from "@/accounts/config";
 import { confirmCodeMail, passwordChangedMail, resetCodeMail, sendEmail } from "@/accounts/email";
 import { hit, type Limit } from "@/accounts/limiter";
@@ -238,6 +240,7 @@ export const emailHook = createAuthMiddleware(async (ctx) => {
 export function buildOptions(pool: Pool) {
   const google = socialKeys("google");
   const github = socialKeys("github");
+  const turnstile = turnstileKeys();
   const options = {
     appName: "BriefReady",
     baseURL: authUrl(),
@@ -410,6 +413,16 @@ export function buildOptions(pool: Pool) {
           }
         },
       }),
+      // The two paths that send an email to any address a visitor types. Our rate limits run before this check.
+      ...(turnstile
+        ? [
+            captcha({
+              provider: "cloudflare-turnstile",
+              secretKey: turnstile.secretKey,
+              endpoints: ["/sign-up/email", "/email-otp/request-password-reset"],
+            }),
+          ]
+        : []),
     ],
   } satisfies BetterAuthOptions;
   return options;
@@ -436,7 +449,16 @@ type Holder = { [STORE]?: Instance };
 const holder: Holder = isDevelopment() ? (globalThis as Holder) : {};
 
 function signature(): string {
-  return [databaseUrl(), authSecret(), authUrl(), socialKeys("google")?.clientId, socialKeys("github")?.clientId].join("|");
+  const turnstile = turnstileKeys();
+  return [
+    databaseUrl(),
+    authSecret(),
+    authUrl(),
+    socialKeys("google")?.clientId,
+    socialKeys("github")?.clientId,
+    turnstile?.siteKey,
+    turnstile?.secretKey,
+  ].join("|");
 }
 
 function instance(): Instance {

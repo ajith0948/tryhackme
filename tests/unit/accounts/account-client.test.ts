@@ -232,6 +232,38 @@ describe("the code actions", () => {
   });
 });
 
+describe("the security check", () => {
+  test("signUp sends the answer in its own header, and no header without one", async () => {
+    await signUp({ name: "A", email: "a@b.co", password: "long enough 1", robotToken: "tok-1" });
+    expect(client.signUp.email).toHaveBeenLastCalledWith({
+      name: "A",
+      email: "a@b.co",
+      password: "long enough 1",
+      fetchOptions: { headers: { "x-captcha-response": "tok-1" } },
+    });
+    await signUp({ name: "A", email: "a@b.co", password: "long enough 1" });
+    expect(client.signUp.email.mock.lastCall?.[0]).not.toHaveProperty("fetchOptions");
+  });
+
+  test("requestReset sends the header with a token, and none without", async () => {
+    await requestReset("a@b.co", "tok-2");
+    expect(client.emailOtp.requestPasswordReset).toHaveBeenLastCalledWith({
+      email: "a@b.co",
+      fetchOptions: { headers: { "x-captcha-response": "tok-2" } },
+    });
+    await requestReset("a@b.co");
+    expect(client.emailOtp.requestPasswordReset.mock.lastCall?.[0]).not.toHaveProperty("fetchOptions");
+  });
+
+  test("a missing or refused check both say robot_check, with the same words", async () => {
+    const ROBOT = { ok: false, code: "robot_check", message: "Please finish the security check, then try again." };
+    client.signUp.email.mockResolvedValue(error(400, "MISSING_RESPONSE"));
+    expect(await signUp({ name: "A", email: "a@b.co", password: "long enough 1" })).toEqual(ROBOT);
+    client.emailOtp.requestPasswordReset.mockResolvedValue(error(403, "VERIFICATION_FAILED"));
+    expect(await requestReset("a@b.co")).toEqual(ROBOT);
+  });
+});
+
 describe("signInWith", () => {
   /** A pretend browser: window.open, window.close, BroadcastChannel. */
   function browser(options: { blocked?: boolean } = {}) {

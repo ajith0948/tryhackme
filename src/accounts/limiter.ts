@@ -8,8 +8,9 @@
  * ever kept as it is.
  */
 import { createHmac, randomBytes } from "node:crypto";
-import { Redis } from "@upstash/redis";
-import { authSecret, redisKeys } from "@/accounts/config";
+import type { Redis } from "@upstash/redis";
+import { authSecret } from "@/accounts/config";
+import { resetRedis, withRedis } from "@/accounts/redis";
 
 export interface Limit {
   max: number;
@@ -22,9 +23,6 @@ export interface HitResult {
   retryAfter: number;
 }
 
-const REDIS_TIMEOUT_MS = 1_000;
-/** After a Redis failure, use memory for a short while instead of waiting a second on every request. */
-const REDIS_PAUSE_MS = 30_000;
 const MAX_ENTRIES = 10_000;
 const KEEP_AFTER_SWEEP = 9_000;
 const SWEEP_EVERY_MS = 60_000;
@@ -85,49 +83,16 @@ function hitMemory(key: string, rule: Limit, now: number): HitResult {
 
 // ---- Redis ----
 
-let client: { redis: Redis; id: string } | null = null;
-let pausedUntil = 0;
-
-function redis(): Redis | null {
-  const keys = redisKeys();
-  if (!keys) return null;
-  const id = `${keys.url}|${keys.token}`;
-  if (client?.id !== id) {
-    client = {
-      id,
-      // No retries and a 1 second limit on each call: the memory limiter is the fallback.
-      redis: new Redis({
-        url: keys.url,
-        token: keys.token,
-        retry: false,
-        automaticDeserialization: false,
-        signal: () => AbortSignal.timeout(REDIS_TIMEOUT_MS),
-      }),
-    };
-  }
-  return client.redis;
-}
-
+/** A bad reply throws, so withRedis counts it as a failure and memory is used. */
 async function hitRedis(redisClient: Redis, key: string, rule: Limit): Promise<HitResult> {
   const windowMs = rule.windowSeconds * 1_000;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("redis timeout")), REDIS_TIMEOUT_MS);
-  });
-  try {
-    const reply = await Promise.race([
-      redisClient.eval<[string], [number, number]>(SCRIPT, [key], [String(windowMs)]),
-      timeout,
-    ]);
-    if (!Array.isArray(reply)) throw new Error("redis reply");
-    const count = Number(reply[0]);
-    const left = Number(reply[1]);
-    if (!Number.isFinite(count) || !Number.isFinite(left)) throw new Error("redis reply");
-    const allowed = count <= rule.max;
-    return { allowed, retryAfter: allowed ? 0 : Math.max(1, Math.ceil(left / 1_000)) };
-  } finally {
-    clearTimeout(timer);
-  }
+  const reply = await redisClient.eval<[string], [number, number]>(SCRIPT, [key], [String(windowMs)]);
+  if (!Array.isArray(reply)) throw new Error("redis reply");
+  const count = Number(reply[0]);
+  const left = Number(reply[1]);
+  if (!Number.isFinite(count) || !Number.isFinite(left)) throw new Error("redis reply");
+  const allowed = count <= rule.max;
+  return { allowed, retryAfter: allowed ? 0 : Math.max(1, Math.ceil(left / 1_000)) };
 }
 
 /**
@@ -136,14 +101,8 @@ async function hitRedis(redisClient: Redis, key: string, rule: Limit): Promise<H
  */
 export async function hit(key: string, rule: Limit, now: number = Date.now()): Promise<HitResult> {
   const safeKey = `rl:${digest(key)}`;
-  const redisClient = redis();
-  if (redisClient && Date.now() >= pausedUntil) {
-    try {
-      return await hitRedis(redisClient, safeKey, rule);
-    } catch {
-      pausedUntil = Date.now() + REDIS_PAUSE_MS;
-    }
-  }
+  const counted = await withRedis((redisClient) => hitRedis(redisClient, safeKey, rule));
+  if (counted) return counted;
   return hitMemory(safeKey, rule, now);
 }
 
@@ -151,8 +110,7 @@ export async function hit(key: string, rule: Limit, now: number = Date.now()): P
 export function resetLimiter(): void {
   memory.clear();
   lastSweep = 0;
-  pausedUntil = 0;
-  client = null;
+  resetRedis();
 }
 
 /** For tests: how many keys memory holds, and what they are. */

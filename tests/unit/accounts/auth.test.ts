@@ -24,6 +24,8 @@ const NAMES = [
   "GOOGLE_CLIENT_SECRET",
   "GITHUB_CLIENT_ID",
   "GITHUB_CLIENT_SECRET",
+  "TURNSTILE_SITE_KEY",
+  "TURNSTILE_SECRET_KEY",
   "GMAIL_USER",
   "GMAIL_APP_PASSWORD",
   "G_MAIL_ID",
@@ -82,6 +84,20 @@ describe("the settings of Better Auth", () => {
     expect(o.session.cookieCache).toEqual({ enabled: true, maxAge: 300, strategy: "jwt" });
     expect(o.user.deleteUser.enabled).toBe(true);
     expect(o.advanced.defaultCookieAttributes).toEqual({ httpOnly: true, sameSite: "lax" });
+  });
+
+  test("the robot check is a plugin only when both Turnstile keys are set", () => {
+    expect(buildOptions(fakePool).plugins.map((p) => p.id)).toEqual(["email-otp"]);
+    env({ TURNSTILE_SITE_KEY: "site" });
+    expect(buildOptions(fakePool).plugins).toHaveLength(1);
+    env({ TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret" });
+    const plugin = buildOptions(fakePool).plugins[1];
+    expect(plugin.id).toBe("captcha");
+    expect(plugin.options).toMatchObject({
+      provider: "cloudflare-turnstile",
+      secretKey: "secret",
+      endpoints: ["/sign-up/email", "/email-otp/request-password-reset"],
+    });
   });
 
   test("the code plugin: 6 digits, 10 minutes, 5 tries, stored hashed, no sign-up by code", () => {

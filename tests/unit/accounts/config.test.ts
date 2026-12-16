@@ -8,6 +8,7 @@ import {
   loginMethods,
   redisOn,
   trustedOrigins,
+  turnstileKeys,
 } from "../../../src/accounts/config";
 
 const KEY = randomBytes(32).toString("base64");
@@ -21,6 +22,8 @@ const NAMES = [
   "GOOGLE_CLIENT_SECRET",
   "GITHUB_CLIENT_ID",
   "GITHUB_CLIENT_SECRET",
+  "TURNSTILE_SITE_KEY",
+  "TURNSTILE_SECRET_KEY",
   "GMAIL_USER",
   "GMAIL_APP_PASSWORD",
   "G_MAIL_ID",
@@ -82,12 +85,12 @@ describe("accountsReady", () => {
 describe("loginMethods", () => {
   test("all off with no keys", () => {
     keys();
-    expect(loginMethods()).toEqual({ email: false, google: false, github: false });
+    expect(loginMethods()).toEqual({ email: false, google: false, github: false, turnstileSiteKey: null });
   });
 
   test("all off when the other keys are set but the site is not ready", () => {
     keys({ GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b", GMAIL_USER: "a@b.c", GMAIL_APP_PASSWORD: "x" });
-    expect(loginMethods()).toEqual({ email: false, google: false, github: false });
+    expect(loginMethods()).toEqual({ email: false, google: false, github: false, turnstileSiteKey: null });
   });
 
   test("email needs Gmail, except on a laptop (development), never in production", () => {
@@ -167,5 +170,28 @@ describe("addresses", () => {
     expect(trustedOrigins().sort()).toEqual(["http://127.0.0.1:3000", "http://localhost:3000"]);
     keys({ BETTER_AUTH_URL: "https://briefready.app" });
     expect(trustedOrigins()).toEqual(["https://briefready.app"]);
+  });
+});
+
+describe("Turnstile", () => {
+  const turnstile = { TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret" };
+  const email = { ...ready, NODE_ENV: "development" };
+
+  test("needs both keys", () => {
+    keys(email);
+    expect(turnstileKeys()).toBeNull();
+    keys({ ...email, TURNSTILE_SITE_KEY: "site" });
+    expect(turnstileKeys()).toBeNull();
+    keys({ ...email, ...turnstile });
+    expect(turnstileKeys()).toEqual({ siteKey: "site", secretKey: "secret" });
+  });
+
+  test("the site key is shared only when email login is on", () => {
+    keys({ ...email, ...turnstile });
+    expect(loginMethods().turnstileSiteKey).toBe("site");
+    keys({ ...email, TURNSTILE_SITE_KEY: "site" });
+    expect(loginMethods().turnstileSiteKey).toBeNull();
+    keys({ ...ready, NODE_ENV: "production", ...turnstile });
+    expect(loginMethods().turnstileSiteKey).toBeNull();
   });
 });

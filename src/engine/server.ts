@@ -1,6 +1,7 @@
 /** POST /api/review. Never log the request: it holds the client's text. */
 import { MAX_CHARS, type HandleReview, type ReviewError } from "@/contract";
 import { proposePoints } from "./ai";
+import { withSampleCache } from "./ai/sample-cache";
 import { allowReview } from "./rate-limit";
 import { review, type ProposePoints } from "./review";
 
@@ -35,4 +36,4 @@ export function createHandler(propose: ProposePoints): HandleReview {
   };
 }
 
-export const handleReview: HandleReview = createHandler(proposePoints);
+export const handleReview: HandleReview = createHandler(withSampleCache(proposePoints));

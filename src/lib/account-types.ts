@@ -5,6 +5,8 @@ export interface LoginMethods {
   email: boolean;
   google: boolean;
   github: boolean;
+  /** The public key of the robot check on sign-up and "forgot password". null = no box. */
+  turnstileSiteKey: string | null;
 }
 
 export interface AccountUser {
@@ -38,6 +40,7 @@ export type AccountErrorCode =
   | "cancelled"
   | "not_set_up"
   | "blocked"
+  | "robot_check"
   | "failed";
 
 /** `message` is one plain sentence, ready to show. Nothing in account-client ever throws. */

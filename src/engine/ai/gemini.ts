@@ -4,7 +4,7 @@ import type { Sentence } from "../text";
 import { JSON_SCHEMA, SYSTEM_PROMPT, userPrompt } from "./prompt";
 
 /** Tried in this order. Newer models have a much smaller free limit. */
-const MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+export const MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 const TOTAL_MS = 25_000;
 const ONE_MODEL_MS = 12_000;
 
