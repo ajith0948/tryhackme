@@ -52,8 +52,9 @@ Without the keys nobody can log in, and the login card says that login is not sw
 
 ## Health check
 
-`GET /api/health` answers `{"ok": ..., "database": "ok" | "down" | "off", "redis": "ok" | "down" | "off"}`. The status is
-`503` only when the database is down. The answer is kept for 30 seconds.
+`GET /api/health` answers `{"ok": ..., "database": "ok" | "down" | "off", "redis": ..., "ai": ...}`. Redis and the AI
+use the same three words. The status is `503` only when the database is down. `"ai": "ok"` means the Gemini key is
+accepted; Google can still be too busy to answer. The answer is kept for 30 seconds.
 
 ## Sample cache
 

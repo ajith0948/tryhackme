@@ -5,11 +5,14 @@
 import { getPool } from "@/accounts/auth";
 import { accountsReady, redisOn } from "@/accounts/config";
 import { withRedis } from "@/accounts/redis";
+import { aiStatus } from "@/engine/ai";
 
 export interface Health {
   ok: boolean;
   database: "ok" | "down" | "off";
   redis: "ok" | "down" | "off";
+  /** Is the AI key accepted? Google can still be too busy to answer a review. */
+  ai: "ok" | "down" | "off";
 }
 
 const DATABASE_TIMEOUT_MS = 3_000;
@@ -38,9 +41,9 @@ async function checkRedis(): Promise<Health["redis"]> {
 }
 
 async function check(): Promise<Health> {
-  const [database, redis] = await Promise.all([checkDatabase(), checkRedis()]);
-  // Redis down is not fatal: memory takes over.
-  return { ok: database !== "down", database, redis };
+  const [database, redis, ai] = await Promise.all([checkDatabase(), checkRedis(), aiStatus()]);
+  // Redis or the AI down is not fatal: memory and the quick check take over.
+  return { ok: database !== "down", database, redis, ai };
 }
 
 let kept: { at: number; health: Promise<Health> } | null = null;
