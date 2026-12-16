@@ -42,7 +42,7 @@ export function verdictLine(
     case "open":
       return afterReply
         ? `Ask these ${questions}, then you're good to go.`
-        : `Ask these ${questions} first. When the client answers, paste their reply under their message.`;
+        : `Ask these ${questions} first. When the client answers, paste their reply below.`;
     case "quick":
       return "The AI was unavailable, so nothing could be confirmed yet. Try again for a full review.";
   }

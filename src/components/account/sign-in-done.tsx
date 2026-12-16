@@ -1,9 +1,9 @@
 "use client";
 
-/** The end of a login: in the small Google or GitHub window, or in the tab the email link opened. */
+/** The end of a Google or GitHub login, in the small window or the same tab. */
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { finishSignIn, tellConfirmed, watchAccount } from "@/lib/account-client";
+import { finishSignIn, watchAccount } from "@/lib/account-client";
 import { cn } from "@/lib/utils";
 import { primaryClass } from "./account-parts";
 
@@ -19,48 +19,7 @@ const WHY = new Map([
 ]);
 
 /** `error` is the code from the address ("" when there is none). Its text is never shown, only the sentence above. */
-export function SignInDone({ error, smallWindow, fromEmail }: { error: string; smallWindow: boolean; fromEmail: boolean }) {
-  // The link in the email only confirms the address. It logs nobody in, so that tab never asks who is logged in.
-  if (fromEmail) return <EmailDone failed={error !== ""} />;
-  return <LoginDone error={error} smallWindow={smallWindow} />;
-}
-
-/** The link in the sign-up email: the address is confirmed, or the link has expired. */
-function EmailDone({ failed }: { failed: boolean }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const told = useRef(false);
-
-  useEffect(() => {
-    // Only once, even if React runs the effect twice in development. A link that did not work confirms nothing.
-    if (failed || told.current) return;
-    told.current = true;
-    tellConfirmed();
-  }, [failed]);
-
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, [failed]);
-
-  return (
-    <div className="rounded-2xl border bg-white p-6 shadow-panel">
-      <h1 ref={headingRef} tabIndex={-1} className="text-lg font-semibold leading-snug text-ink outline-none">
-        {failed ? "This link doesn't work any more." : "Your email is confirmed."}
-      </h1>
-      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-        {failed
-          ? "Log in with your email and password, and we'll offer to send a new one."
-          : "Go back to the BriefReady tab and log in, or log in here."}
-      </p>
-      {/* The full-width blue button, like the one after a password change. The login card is on the About page. */}
-      <Link href="/?page=about#login-card" className={cn(primaryClass, "mt-5")}>
-        Log in
-      </Link>
-    </div>
-  );
-}
-
-/** Google or GitHub: says whether the login worked, and closes the small window when it did. */
-function LoginDone({ error, smallWindow }: { error: string; smallWindow: boolean }) {
+export function SignInDone({ error, smallWindow }: { error: string; smallWindow: boolean }) {
   const failed = error !== "";
   const headingRef = useRef<HTMLHeadingElement>(null);
   const told = useRef(false);
@@ -105,8 +64,8 @@ function LoginDone({ error, smallWindow }: { error: string; smallWindow: boolean
         ? "You're not logged in yet."
         : "Checking your login…";
 
-  // Nobody logged in: the link goes to the login card. A failed small window has no app to go back to, so no link there.
-  const showLink = who !== "in" && !(smallWindow && (failed || who === "checking"));
+  // Nobody logged in: the link goes to the log in page. A failed small window has no app to go back to, so no link there.
+  const showLink = who === "out" && !(smallWindow && failed);
 
   return (
     <div className="rounded-2xl border bg-white p-6 shadow-panel">
@@ -114,11 +73,13 @@ function LoginDone({ error, smallWindow }: { error: string; smallWindow: boolean
         {text}
       </h1>
       {showLink ? (
-        <Link
-          href={who === "out" ? "/?page=about#login-card" : "/"}
-          className="mt-5 inline-flex min-h-11 items-center rounded text-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {who === "out" ? "Go to BriefReady to log in" : "Go to BriefReady"}
+        <Link href="/login" className={cn(primaryClass, "mt-5")}>
+          Log in
+        </Link>
+      ) : null}
+      {who === "in" && !failed && !smallWindow ? (
+        <Link href="/app" className={cn(primaryClass, "mt-5")}>
+          Go to my chats
         </Link>
       ) : null}
     </div>

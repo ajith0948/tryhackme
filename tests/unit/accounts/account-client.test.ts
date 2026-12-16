@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // A pretend Better Auth client: each call returns what the test sets.
 const { client, session } = vi.hoisted(() => {
-  type State = { data: { user: { id: string; name: string; email: string } } | null; isPending: boolean };
+  type State = {
+    data: { user: { id: string; name: string; email: string } } | null;
+    isPending: boolean;
+    error?: { status: number } | null;
+  };
   const listeners = new Set<() => void>();
   const refetch = vi.fn();
   let state: State = { data: null, isPending: true };
@@ -24,9 +28,8 @@ const { client, session } = vi.hoisted(() => {
   const client = {
     signIn: { email: vi.fn(), social: vi.fn() },
     signUp: { email: vi.fn() },
-    requestPasswordReset: vi.fn(),
-    resetPassword: vi.fn(),
-    sendVerificationEmail: vi.fn(),
+    emailOtp: { sendVerificationOtp: vi.fn(), requestPasswordReset: vi.fn(), resetPassword: vi.fn() },
+    $fetch: vi.fn(),
     signOut: vi.fn(),
     deleteUser: vi.fn(),
     getSession: vi.fn(),
@@ -36,54 +39,41 @@ const { client, session } = vi.hoisted(() => {
   return { client, session };
 });
 vi.mock("better-auth/client", () => ({ createAuthClient: () => client }));
+vi.mock("better-auth/client/plugins", () => ({ emailOTPClient: () => ({}) }));
 
 import {
+  confirmEmail,
   deleteAccount,
   finishSignIn,
   requestReset,
-  resendVerification,
+  resendCode,
   resetPassword,
   signIn,
   signInWith,
   signOut,
   signUp,
-  tellConfirmed,
   watchAccount,
-  watchConfirmed,
 } from "../../../src/lib/account-client";
-
-/** A pretend BroadcastChannel: a message goes to every other open channel with the same name. */
-function fakeChannels() {
-  const channels: FakeChannel[] = [];
-  class FakeChannel {
-    onmessage: ((event: { data: unknown }) => void) | null = null;
-    closed = false;
-    constructor(public name: string) {
-      channels.push(this);
-    }
-    postMessage(data: unknown) {
-      for (const other of channels) {
-        if (other !== this && !other.closed && other.name === this.name) other.onmessage?.({ data });
-      }
-    }
-    close() {
-      this.closed = true;
-    }
-  }
-  vi.stubGlobal("BroadcastChannel", FakeChannel);
-  return { channels, FakeChannel };
-}
 
 const error = (status: number, code?: string) => ({ error: { status, code, message: "raw words from the server" } });
 
 const WRONG = { ok: false, code: "wrong_login", message: "That email and password don't match." };
-const NOT_VERIFIED = { ok: false, code: "not_verified", message: "Open the link in your email first." };
+const NOT_VERIFIED = { ok: false, code: "not_verified", message: "Confirm your email first. We sent you a new code." };
 const TOO_MANY = { ok: false, code: "too_many", message: "Too many tries. Please wait a few minutes and try again." };
-const NOT_SET_UP = { ok: false, code: "not_set_up", message: "Login is being set up. You can use BriefReady without it." };
+const NOT_SET_UP = { ok: false, code: "not_set_up", message: "Login is not switched on yet." };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  for (const fn of [client.signIn.email, client.signUp.email, client.requestPasswordReset, client.resetPassword, client.sendVerificationEmail, client.signOut, client.deleteUser]) {
+  for (const fn of [
+    client.signIn.email,
+    client.signUp.email,
+    client.emailOtp.sendVerificationOtp,
+    client.emailOtp.requestPasswordReset,
+    client.emailOtp.resetPassword,
+    client.$fetch,
+    client.signOut,
+    client.deleteUser,
+  ]) {
     fn.mockResolvedValue({ data: {}, error: null });
   }
   vi.unstubAllGlobals();
@@ -121,13 +111,12 @@ describe("signIn", () => {
 });
 
 describe("signUp", () => {
-  test("sends the name, email and password, and the link ends at /auth/done?from=email", async () => {
+  test("sends the name, email and password (the server emails the code)", async () => {
     expect(await signUp({ name: " Asha ", email: " a@b.co ", password: "long enough 1" })).toEqual({ ok: true });
     expect(client.signUp.email).toHaveBeenCalledWith({
       name: "Asha",
       email: "a@b.co",
       password: "long enough 1",
-      callbackURL: "/auth/done?from=email",
     });
   });
 
@@ -156,29 +145,73 @@ describe("signUp", () => {
   });
 });
 
-describe("the other actions", () => {
-  test("requestReset sends the email and where to come back to", async () => {
-    expect(await requestReset(" a@b.co ")).toEqual({ ok: true });
-    expect(client.requestPasswordReset).toHaveBeenCalledWith({ email: "a@b.co", redirectTo: "/reset-password" });
-  });
-
-  test("resetPassword: link problems say the link expired", async () => {
-    expect(await resetPassword({ token: "t", password: "long enough 1" })).toEqual({ ok: true });
-    expect(client.resetPassword).toHaveBeenCalledWith({ newPassword: "long enough 1", token: "t" });
-    client.resetPassword.mockResolvedValue(error(400, "INVALID_TOKEN"));
-    expect(await resetPassword({ token: "t", password: "long enough 1" })).toEqual({
+describe("the code actions", () => {
+  test("the server's words for a taken email, an unknown email and the codes", async () => {
+    client.signUp.email.mockResolvedValue(error(400, "EMAIL_TAKEN"));
+    expect(await signUp({ name: "A", email: "a@b.co", password: "1234567890" })).toEqual({
       ok: false,
-      code: "link_expired",
-      message: "This link has expired. Ask for a new one.",
+      code: "email_taken",
+      message: "This email already has an account. Please log in.",
     });
-    expect(await resetPassword({ token: "t", password: "short" })).toMatchObject({ code: "weak_password" });
+    client.emailOtp.requestPasswordReset.mockResolvedValue(error(400, "EMAIL_NOT_REGISTERED"));
+    expect(await requestReset("x@b.co")).toEqual({
+      ok: false,
+      code: "not_registered",
+      message: "This email isn't registered. Please sign up first.",
+    });
+    client.$fetch.mockResolvedValue(error(400, "INVALID_OTP"));
+    expect(await confirmEmail({ email: "a@b.co", code: "123456", password: "pw" })).toEqual({
+      ok: false,
+      code: "wrong_code",
+      message: "That code isn't right. Check the email and try again.",
+    });
+    for (const code of ["OTP_EXPIRED", "TOO_MANY_ATTEMPTS"]) {
+      client.$fetch.mockResolvedValue(error(code === "OTP_EXPIRED" ? 400 : 403, code));
+      expect(await confirmEmail({ email: "a@b.co", code: "123456", password: "pw" })).toEqual({
+        ok: false,
+        code: "code_expired",
+        message: "That code no longer works. Press Send a new code.",
+      });
+    }
   });
 
-  test("resendVerification", async () => {
-    expect(await resendVerification("a@b.co")).toEqual({ ok: true });
-    expect(client.sendVerificationEmail).toHaveBeenCalledWith({ email: "a@b.co", callbackURL: "/auth/done?from=email" });
-    client.sendVerificationEmail.mockResolvedValue(error(429));
-    expect(await resendVerification("a@b.co")).toEqual(TOO_MANY);
+  test("confirmEmail sends the email, the digits of the code and the password, and refuses a short code at once", async () => {
+    expect(await confirmEmail({ email: " a@b.co ", code: "123 456", password: "long enough 1" })).toEqual({ ok: true });
+    expect(client.$fetch).toHaveBeenCalledWith("/email-otp/verify-email", {
+      method: "POST",
+      body: { email: "a@b.co", otp: "123456", password: "long enough 1" },
+    });
+    client.$fetch.mockClear();
+    expect(await confirmEmail({ email: "a@b.co", code: "12345", password: "x" })).toMatchObject({ ok: false, code: "wrong_code" });
+    expect(client.$fetch).not.toHaveBeenCalled();
+  });
+
+  test("resendCode asks for a sign-up code, and says when it is too often", async () => {
+    expect(await resendCode(" a@b.co ")).toEqual({ ok: true });
+    expect(client.emailOtp.sendVerificationOtp).toHaveBeenCalledWith({ email: "a@b.co", type: "email-verification" });
+    client.emailOtp.sendVerificationOtp.mockResolvedValue(error(429));
+    expect(await resendCode("a@b.co")).toEqual(TOO_MANY);
+  });
+
+  test("requestReset sends only the email", async () => {
+    expect(await requestReset(" a@b.co ")).toEqual({ ok: true });
+    expect(client.emailOtp.requestPasswordReset).toHaveBeenCalledWith({ email: "a@b.co" });
+  });
+
+  test("resetPassword changes the password, then logs in with it", async () => {
+    expect(await resetPassword({ email: " a@b.co ", code: "123456", password: "long enough 1" })).toEqual({ ok: true });
+    expect(client.emailOtp.resetPassword).toHaveBeenCalledWith({ email: "a@b.co", otp: "123456", password: "long enough 1" });
+    expect(client.signIn.email).toHaveBeenCalledWith({ email: "a@b.co", password: "long enough 1" });
+  });
+
+  test("resetPassword: a wrong code stops there, and a short password or code is refused before any request", async () => {
+    client.emailOtp.resetPassword.mockResolvedValue(error(400, "INVALID_OTP"));
+    expect(await resetPassword({ email: "a@b.co", code: "123456", password: "long enough 1" })).toMatchObject({ code: "wrong_code" });
+    expect(client.signIn.email).not.toHaveBeenCalled();
+    client.emailOtp.resetPassword.mockClear();
+    expect(await resetPassword({ email: "a@b.co", code: "123456", password: "short" })).toMatchObject({ code: "weak_password" });
+    expect(await resetPassword({ email: "a@b.co", code: "12", password: "long enough 1" })).toMatchObject({ code: "wrong_code" });
+    expect(client.emailOtp.resetPassword).not.toHaveBeenCalled();
   });
 
   test("signOut", async () => {
@@ -260,7 +293,7 @@ describe("signInWith", () => {
     expect((globalThis as unknown as { window: { close: () => void } }).window.close).toHaveBeenCalled();
   });
 
-  test("a tab opened from the email link tells the first tab too, and stays open", () => {
+  test("a tab that is not a small window tells the first tab too, and stays open", () => {
     const { FakeChannel } = browser();
     const heard = vi.fn();
     new FakeChannel("briefready-account").onmessage = heard;
@@ -326,7 +359,7 @@ describe("signInWith", () => {
     // The person chose "Go on in this tab": the page goes to the provider, and a login that worked comes back to the app.
     expect(await signInWith("google", true)).toEqual({ ok: true });
     expect(client.signIn.social).toHaveBeenCalledWith(
-      expect.objectContaining({ disableRedirect: false, callbackURL: "/", errorCallbackURL: "/auth/done" }),
+      expect.objectContaining({ disableRedirect: false, callbackURL: "/app", errorCallbackURL: "/auth/done" }),
     );
   });
 
@@ -353,7 +386,7 @@ describe("watchAccount", () => {
 
   beforeEach(() => {
     session.listeners.clear();
-    session.set({ data: null, isPending: true });
+    session.set({ data: null, isPending: true, error: null });
     client.listAccounts.mockResolvedValue({ data: [{ providerId: "credential" }] });
   });
 
@@ -416,47 +449,26 @@ describe("watchAccount", () => {
     expect(session.listeners.size).toBe(0);
   });
 
-  test("a 'confirmed' from the email link does not ask the server again", () => {
-    const { FakeChannel } = fakeChannels();
-    const stop = watchAccount(vi.fn());
-    const sender = new FakeChannel("briefready-account");
-    sender.postMessage({ kind: "confirmed" });
-    expect(session.refetch).not.toHaveBeenCalled();
-    // The other two still do.
-    sender.postMessage({ kind: "signed-out" });
-    expect(session.refetch).toHaveBeenCalledTimes(1);
-    stop();
-  });
-});
-
-describe("the link in the email", () => {
-  test("tellConfirmed sends the word 'confirmed' and nothing else", () => {
-    const { FakeChannel } = fakeChannels();
-    const heard = vi.fn();
-    new FakeChannel("briefready-account").onmessage = heard;
-    tellConfirmed();
-    expect(heard).toHaveBeenCalledTimes(1);
-    expect(heard).toHaveBeenCalledWith({ data: { kind: "confirmed" } });
+  test("a failed request keeps the last known person; only the server saying nobody logs the screen out", () => {
+    const told = vi.fn();
+    watchAccount(told);
+    session.set({ data: { user: asha }, isPending: false });
+    expect(told.mock.lastCall![0]).toMatchObject({ user: { id: "u1" } });
+    const calls = told.mock.calls.length;
+    // The network fails or the server breaks: the data is gone, but nothing was said about who is logged in.
+    session.set({ data: null, error: { status: 500 } });
+    session.set({ data: null, error: { status: 0 } });
+    expect(told).toHaveBeenCalledTimes(calls);
+    // The server says nobody.
+    session.set({ data: null, error: null });
+    expect(told.mock.lastCall![0]).toMatchObject({ user: null, loading: false });
   });
 
-  test("watchConfirmed fires for 'confirmed' only, and stops once its function is called", () => {
-    const { FakeChannel } = fakeChannels();
-    const onConfirmed = vi.fn();
-    const stop = watchConfirmed(onConfirmed);
-    const sender = new FakeChannel("briefready-account");
-    sender.postMessage({ kind: "signed-in" });
-    sender.postMessage({ kind: "signed-out" });
-    expect(onConfirmed).not.toHaveBeenCalled();
-    sender.postMessage({ kind: "confirmed" });
-    expect(onConfirmed).toHaveBeenCalledTimes(1);
-    stop();
-    sender.postMessage({ kind: "confirmed" });
-    expect(onConfirmed).toHaveBeenCalledTimes(1);
-  });
-
-  test("without BroadcastChannel, watchConfirmed does nothing and its stop function is safe", () => {
-    vi.stubGlobal("BroadcastChannel", undefined);
-    const stop = watchConfirmed(vi.fn());
-    expect(() => stop()).not.toThrow();
+  test("a failed first request keeps saying loading, not 'logged out'", () => {
+    const told = vi.fn();
+    watchAccount(told);
+    session.set({ data: null, isPending: false, error: { status: 503 } });
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(told.mock.lastCall![0]).toMatchObject({ user: null, loading: true });
   });
 });

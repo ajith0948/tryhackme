@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, openSidebar, test, type Locator, type Page } from "./fixtures";
 import { EXPECTED_BAKERY, EXPECTED_VAGUE } from "../../src/contract/expected";
 import { SAMPLES } from "../../src/contract/samples";
 import type { Point, Question, ReviewResult } from "../../src/contract";
@@ -112,47 +112,39 @@ async function fakeReview(page: Page, answer: (text: string) => ReviewResult) {
 }
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
-const overflowPx = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const clipboard = async (page: Page) => (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
 
 const pasteBox = (page: Page) => page.getByRole("textbox", { name: "Your client's message" });
 const replyBox = (page: Page) => page.getByRole("textbox", { name: "Client replied?" });
-const openReplyButton = (page: Page) => page.getByRole("button", { name: "Client replied? Add their reply", exact: true });
 const reviewTab = (page: Page) => page.getByRole("tab", { name: "Review", exact: true });
 const summary = (page: Page) => page.getByRole("list", { name: /^Summary:/ });
-const chatSelect = (page: Page) => page.getByRole("combobox", { name: "Chat", exact: true });
 const verdictCard = (page: Page) => page.locator('section[aria-labelledby="verdict-title"]');
 const verdictTitle = (page: Page) => page.locator("#verdict-title");
 const toast = (page: Page) => page.locator("[data-sonner-toast]");
 const undoButton = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
 
-/** A chat in the list: its row in the sidebar on a laptop, its option in the Chat select on a phone. */
+/** A chat in the list: its row in the sidebar on a laptop, in the drawer on a phone (open it first). */
 function chatEntry(page: Page, title: string): Locator {
-  if (isPhone(page)) return chatSelect(page).locator("option").filter({ hasText: title });
   return page.getByRole("navigation", { name: /^chats$/i }).getByRole("button", { name: new RegExp(`^${escape(title)}`) });
 }
 
+/** Opens a chat from the list. On a phone the drawer opens first and closes itself. */
 async function openChat(page: Page, title: string) {
-  if (isPhone(page)) {
-    const label = await chatEntry(page, title).textContent();
-    await chatSelect(page).selectOption({ label: label ?? title });
-  } else {
-    await chatEntry(page, title).click();
-  }
+  await openSidebar(page);
+  await chatEntry(page, title).click();
 }
 
 async function reviewBakery(page: Page) {
-  await page.goto("/");
+  await page.goto("/app");
   await page.getByRole("button", { name: "Bakery chat message" }).click();
   await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(reviewTab(page)).toBeVisible();
 }
 
-/** Opens the reply box with its own button, pastes the reply and presses Update review. */
+/** Pastes the reply into the reply bar and presses Update review. */
 async function sendReply(page: Page, reply: string) {
-  await openReplyButton(page).click();
-  await expect(replyBox(page)).toBeFocused();
+  await expect(replyBox(page)).toBeVisible();
   await replyBox(page).fill(reply);
   await page.getByRole("button", { name: "Update review", exact: true }).click();
 }
@@ -189,6 +181,7 @@ async function expectFocusStays(page: Page, target: Locator) {
 }
 
 test("two chats: each keeps its own message, result and tab", async ({ page }) => {
+  test.skip(isPhone(page), "The chat list is in a drawer on a phone. tests/e2e/account.spec.ts opens it.");
   // The second chat's review waits until the test lets it finish, to switch chats while it runs.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -210,7 +203,7 @@ test("two chats: each keeps its own message, result and tab", async ({ page }) =
   // Back to the bakery: its result and the tab it was on are still there.
   await openChat(page, BAKERY_TITLE);
   await expect(page.getByRole("status").filter({ hasText: `Opened ${BAKERY_TITLE}` })).toBeAttached();
-  if (!isPhone(page)) await expect(chatEntry(page, BAKERY_TITLE)).toBeFocused();
+  await expect(chatEntry(page, BAKERY_TITLE)).toBeFocused();
   await expect(summary(page)).toHaveAccessibleName("Summary: 4 confirmed, 4 unclear, 6 missing");
   await expect(page.getByRole("tab", { name: "Questions", exact: true })).toHaveAttribute("aria-selected", "true");
 
@@ -225,11 +218,11 @@ test("two chats: each keeps its own message, result and tab", async ({ page }) =
   // Opening the chat that is still being reviewed, or getting its result, leaves the cursor on the list.
   await openChat(page, VAGUE_TITLE);
   await expect(page.getByRole("heading", { name: "Reviewing your message" })).toBeAttached();
-  if (!isPhone(page)) await expect(chatEntry(page, VAGUE_TITLE)).toBeFocused();
+  await expect(chatEntry(page, VAGUE_TITLE)).toBeFocused();
   release();
   await expect(summary(page)).toHaveAccessibleName("Summary: 1 confirmed, 2 unclear, 6 missing");
   await expect(page.getByRole("region", { name: "Your client's message" })).toContainText(VAGUE);
-  if (!isPhone(page)) await expect(chatEntry(page, VAGUE_TITLE)).toBeFocused();
+  await expect(chatEntry(page, VAGUE_TITLE)).toBeFocused();
 
   await openChat(page, BAKERY_TITLE);
   await expect(summary(page)).toHaveAccessibleName("Summary: 4 confirmed, 4 unclear, 6 missing");
@@ -249,12 +242,11 @@ test("the client's reply is checked together with the first message", async ({ p
   await reviewBakery(page);
   await expect(verdictTitle(page)).toHaveText("Not ready yet");
   await expect(verdictCard(page)).toContainText(
-    "Ask these 7 questions first. When the client answers, paste their reply under their message.",
+    "Ask these 7 questions first. When the client answers, paste their reply below.",
   );
 
-  // The reply box waits behind one button until it is needed.
-  await expect(replyBox(page)).toHaveCount(0);
-  await expect(openReplyButton(page)).toBeVisible();
+  // The reply bar is always at the bottom. The verdict's link puts the cursor in it.
+  await expect(replyBox(page)).toBeVisible();
   await page.getByRole("button", { name: "Add the client's reply", exact: true }).click();
   await expect(replyBox(page)).toBeFocused();
   await replyBox(page).fill(REPLY);
@@ -262,7 +254,7 @@ test("the client's reply is checked together with the first message", async ({ p
 
   // While the reply is checked the old result stays, with a status line, and the reply cannot change.
   await expect(page.getByRole("status").filter({ hasText: "Checking the reply…" })).toBeVisible();
-  await expect(chatEntry(page, BAKERY_TITLE)).toContainText("Checking the reply…");
+  if (!isPhone(page)) await expect(chatEntry(page, BAKERY_TITLE)).toContainText("Checking the reply…");
   await expect(replyBox(page)).toHaveAttribute("readonly", "");
   release();
 
@@ -277,7 +269,7 @@ test("the client's reply is checked together with the first message", async ({ p
     }),
   ).toBeFocused();
   await expect(verdictCard(page)).toContainText("Ask 2 more questions, then you're good to go.");
-  await expect(chatEntry(page, BAKERY_TITLE)).toContainText("2 questions to ask");
+  if (!isPhone(page)) await expect(chatEntry(page, BAKERY_TITLE)).toContainText("2 questions to ask");
 
   // The message card labels each message. On a phone the closed view shows the newest reply.
   const message = page.getByRole("region", { name: "Your client's message" });
@@ -292,10 +284,8 @@ test("the client's reply is checked together with the first message", async ({ p
   await expect(message.locator("#highlight-p2")).toHaveText("online ordering");
   await expect(message.locator("#highlight-r3")).toHaveText("My son will keep the items and prices up to date");
 
-  // The reply box is closed again, and empty when opened.
-  await expect(replyBox(page)).toHaveCount(0);
-  await openReplyButton(page).click();
-  await expect(replyBox(page)).toBeFocused();
+  // The reply bar is still at the bottom, and empty again after the reply was sent.
+  await expect(replyBox(page)).toBeVisible();
   await expect(replyBox(page)).toHaveValue("");
 });
 
@@ -394,8 +384,6 @@ test("a reply that answers everything shows You're good to go", async ({ page })
   const sent = await fakeReview(page, (text) => (text === BAKERY ? EXPECTED_BAKERY : ALL_ANSWERED));
   await reviewBakery(page);
 
-  await openReplyButton(page).click();
-  await expect(replyBox(page)).toBeFocused();
   await replyBox(page).fill(FULL_REPLY);
   await replyBox(page).press("Control+Enter");
 
@@ -408,7 +396,7 @@ test("a reply that answers everything shows You're good to go", async ({ page })
   await expect(card.getByRole("button", { name: /^Copy question/ })).toHaveCount(0);
   await expect(card.locator("ul > li")).toHaveCount(4);
   await expect(card.getByRole("button", { name: "Show 4 more", exact: true })).toBeVisible();
-  await expect(chatEntry(page, BAKERY_TITLE)).toContainText("Good to go");
+  if (!isPhone(page)) await expect(chatEntry(page, BAKERY_TITLE)).toContainText("Good to go");
 
   await card.getByRole("button", { name: "Copy brief", exact: true }).click();
   await expect.poll(() => clipboard(page)).toMatch(/^PROJECT BRIEF\n/);
@@ -461,10 +449,10 @@ test("while 'Your edits will be lost' is asked, the reply cannot change, and an 
 });
 
 test("delete the open chat, then Undo brings it back and puts focus on it", async ({ page }) => {
+  test.skip(isPhone(page), "The chat list is in a drawer on a phone. tests/e2e/account.spec.ts opens it.");
   await twoChatsBakeryOpen(page);
 
-  if (isPhone(page)) await page.getByRole("button", { name: "Delete this chat", exact: true }).click();
-  else await page.getByRole("button", { name: `Delete chat: ${BAKERY_TITLE}`, exact: true }).click();
+  await page.getByRole("button", { name: `Delete chat: ${BAKERY_TITLE}`, exact: true }).click();
 
   await expect(toast(page)).toContainText("Chat deleted");
   await expect(toast(page)).toContainText(BAKERY_TITLE);
@@ -478,32 +466,15 @@ test("delete the open chat, then Undo brings it back and puts focus on it", asyn
   await expect(summary(page)).toHaveAccessibleName("Summary: 4 confirmed, 4 unclear, 6 missing");
   await expect(chatEntry(page, GYM_TITLE)).toHaveCount(1);
 
-  // Focus: the restored chat's row on a laptop, the Chat select on a phone. Never the Delete button.
-  if (isPhone(page)) {
-    await expectFocusStays(page, chatSelect(page));
-    await expect(chatSelect(page).locator("option:checked")).toContainText(BAKERY_TITLE);
-    await expect(page.getByRole("button", { name: "Delete this chat", exact: true })).not.toBeFocused();
-  } else {
-    await expectFocusStays(page, chatEntry(page, BAKERY_TITLE));
-  }
+  // Focus: the restored chat's row. Never the Delete button.
+  await expectFocusStays(page, chatEntry(page, BAKERY_TITLE));
 });
 
 test("Undo by keyboard: focus lands on the chat that came back", async ({ page }) => {
+  test.skip(isPhone(page), "The chat list is in a drawer on a phone. tests/e2e/account.spec.ts opens it.");
   await twoChatsBakeryOpen(page);
 
-  if (isPhone(page)) {
-    // On a phone only the open chat can be deleted.
-    const remove = page.getByRole("button", { name: "Delete this chat", exact: true });
-    await remove.focus();
-    await page.keyboard.press("Enter");
-    await expect(toast(page)).toContainText("Chat deleted");
-    await undoByKeyboard(page);
-    await expect(chatEntry(page, BAKERY_TITLE)).toHaveCount(1);
-    await expectFocusStays(page, chatSelect(page));
-    await expect(remove).not.toBeFocused();
-    await expect(summary(page)).toHaveAccessibleName("Summary: 4 confirmed, 4 unclear, 6 missing");
-    expect(await chatSelect(page).locator("option").count()).toBe(2);
-  } else {
+  {
     // A chat that is not open: Tab from its row to its delete button.
     await chatEntry(page, GYM_TITLE).focus();
     await page.keyboard.press("Tab");
@@ -518,43 +489,6 @@ test("Undo by keyboard: focus lands on the chat that came back", async ({ page }
     await expect(chatEntry(page, BAKERY_TITLE)).toHaveAttribute("aria-current", "true");
     await expect(summary(page)).toHaveAccessibleName("Summary: 4 confirmed, 4 unclear, 6 missing");
   }
-});
-
-test("on a phone the Chat select switches chats, and nothing is wider than the screen", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
-  await fakeReview(page, () => EXPECTED_BAKERY);
-  await reviewBakery(page);
-  expect(await overflowPx(page)).toBeLessThanOrEqual(0);
-
-  // The select has a row of its own, with the open chat's status under it, then New chat and Delete.
-  const select = chatSelect(page);
-  await expect(select).toHaveAccessibleDescription("7 questions to ask");
-  const box = (await select.boundingBox())!;
-  expect(box.width).toBeGreaterThanOrEqual(300);
-  expect(box.height).toBeGreaterThanOrEqual(44);
-  for (const name of ["New chat", "Delete this chat"]) {
-    const button = page.getByRole("button", { name, exact: true });
-    const size = (await button.boundingBox())!;
-    expect(size.height, name).toBeGreaterThanOrEqual(44);
-    expect(size.y, `${name} sits under the select`).toBeGreaterThan(box.y + box.height);
-  }
-  await expect(page.getByRole("button", { name: "Delete this chat", exact: true })).toHaveText("Delete");
-
-  await page.getByRole("button", { name: "New chat", exact: true }).click();
-  await pasteBox(page).fill(GYM);
-  await expect(select.locator("option")).toHaveCount(2);
-  await expect(select.locator("option").first()).toHaveText(`${GYM_TITLE} · Not reviewed yet`);
-  await expect(select.locator("option").nth(1)).toHaveText(`${BAKERY_TITLE} · 7 questions to ask`);
-  expect(await overflowPx(page)).toBeLessThanOrEqual(0);
-
-  await select.selectOption({ label: `${BAKERY_TITLE} · 7 questions to ask` });
-  await expect(reviewTab(page)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Your client's message" })).toContainText("Sweet Crumbs");
-  expect(await overflowPx(page)).toBeLessThanOrEqual(0);
-
-  await select.selectOption({ label: `${GYM_TITLE} · Not reviewed yet` });
-  await expect(pasteBox(page)).toHaveValue(GYM);
-  expect(await overflowPx(page)).toBeLessThanOrEqual(0);
 });
 
 test("the numbers under Still to ask start at 1 after a question is removed", async ({ page }) => {
@@ -581,7 +515,6 @@ test("the numbers under Still to ask start at 1 after a question is removed", as
 test("a short real answer can be sent, and a bare 'ok' cannot", async ({ page }) => {
   const sent = await fakeReview(page, (text) => (text === BAKERY ? EXPECTED_BAKERY : AFTER_REPLY));
   await reviewBakery(page);
-  await openReplyButton(page).click();
   const update = page.getByRole("button", { name: "Update review", exact: true });
   const notAnAnswer = page.getByText("This doesn't look like an answer yet.");
 
@@ -604,24 +537,6 @@ test("a short real answer can be sent, and a bare 'ok' cannot", async ({ page })
   await update.click();
   await expect(verdictTitle(page)).toHaveText("Nearly there");
   expect(sent).toEqual([BAKERY, `${BAKERY}\n\nUPI only`]);
-});
-
-test("on a laptop a long reply does not squeeze the client's message", async ({ page }) => {
-  test.skip(isPhone(page), "The two cards sit side by side on a laptop only.");
-  await fakeReview(page, () => EXPECTED_BAKERY);
-  await reviewBakery(page);
-  await openReplyButton(page).click();
-  await replyBox(page).fill(`${REPLY} ${FULL_REPLY}`);
-  const height = await replyBox(page).evaluate((box) => box.getBoundingClientRect().height);
-  expect(height).toBeLessThanOrEqual(192);
-  // The client's message keeps room for several lines.
-  const message = page.getByRole("region", { name: "Your client's message" });
-  const room = await message.getByText("Need a website for my bakery", { exact: false }).first().evaluate((line) => {
-    let box: HTMLElement | null = line.parentElement;
-    while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
-    return box ? box.clientHeight : 0;
-  });
-  expect(room).toBeGreaterThanOrEqual(150);
 });
 
 test("a reply that agrees and confirms nothing new does not contradict itself", async ({ page }) => {
@@ -665,64 +580,3 @@ test("an answered Unclear point does not also say it was not given, and an empty
   await expect(tip).toHaveCount(0);
 });
 
-test("the message box opens at the newest reply even when the reply arrived while another page was open", async ({ page }) => {
-  test.skip(isPhone(page), "The message box scrolls on a laptop only.");
-  const reply2 = "We also take cash when they pick up.";
-  const second = replyResult(
-    `${REPLY}\n\n${reply2}`,
-    [...FOUND, ["confirmed", "features", "ordering-payment", "Cash on pickup", "cash when they pick up"]],
-    AFTER_REPLY.questions,
-    AFTER_REPLY.moreQuestions,
-  );
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route("**/api/review", async (route) => {
-    const { text } = route.request().postDataJSON() as { text: string };
-    if (text === BAKERY) return route.fulfill({ json: EXPECTED_BAKERY });
-    if (text === `${BAKERY}\n\n${REPLY}`) return route.fulfill({ json: AFTER_REPLY });
-    await held;
-    return route.fulfill({ json: second });
-  });
-  await reviewBakery(page);
-  await sendReply(page, REPLY);
-  await expect(verdictTitle(page)).toHaveText("Nearly there");
-
-  // The second reply is checked while the user reads How it works. Its answer comes in meanwhile.
-  await openReplyButton(page).click();
-  await replyBox(page).fill(reply2);
-  await page.getByRole("button", { name: "Update review", exact: true }).click();
-  await page.getByRole("button", { name: "How it works", exact: true }).click();
-  release();
-  await expect(chatEntry(page, BAKERY_TITLE)).not.toContainText("Checking the reply…");
-  await page.getByRole("button", { name: "Review a message", exact: true }).click();
-  await expect(verdictTitle(page)).toBeVisible();
-
-  const label = page.getByRole("region", { name: "Your client's message" }).getByRole("heading", { name: "Client's reply 2", exact: true });
-  await expect(label).toBeVisible();
-  const state = await label.evaluate((heading) => {
-    let box: HTMLElement | null = heading.parentElement;
-    while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
-    if (!box) return { scrollTop: -1, inView: false };
-    const at = heading.getBoundingClientRect();
-    const view = box.getBoundingClientRect();
-    return { scrollTop: box.scrollTop, inView: at.top >= view.top && at.bottom <= view.bottom };
-  });
-  expect(state.scrollTop).toBeGreaterThan(0);
-  expect(state.inView).toBe(true);
-});
-
-test("on the narrowest phone, no menu button breaks its words over two lines", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/");
-  const buttons = page.locator("header").getByRole("navigation", { name: "Main" }).getByRole("button");
-  await expect(buttons).toHaveCount(3);
-  for (const label of await buttons.allTextContents()) {
-    const lines = await buttons.filter({ hasText: label }).evaluate((button) => {
-      const range = document.createRange();
-      range.selectNodeContents(button);
-      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
-    });
-    expect(lines, label).toBe(1);
-  }
-  expect(await overflowPx(page)).toBeLessThanOrEqual(0);
-});

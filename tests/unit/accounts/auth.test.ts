@@ -1,18 +1,19 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { Pool } from "pg";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { buildOptions, EMAIL_LIMITS, emailHook, ENDS, forgetUnconfirmed, getAuth, getPool, getSessionUser } from "../../../src/accounts/auth";
+import { buildOptions, CODE_LIMITS, EMAIL_LIMITS, emailHook, ENDS, forgetUnconfirmed, getSessionUser } from "../../../src/accounts/auth";
+import { hashPassword } from "../../../src/accounts/password";
 
 // Nothing is really sent: the emails are written down instead.
-const sent: { to: string; subject: string }[] = [];
+const sent: { to: string; subject: string; text: string }[] = [];
 vi.mock("../../../src/accounts/email", async (original) => ({
   ...(await original<typeof import("../../../src/accounts/email")>()),
-  sendEmail: async (mail: { to: string; subject: string }) => {
-    sent.push({ to: mail.to, subject: mail.subject });
+  sendEmail: async (mail: { to: string; subject: string; text: string }) => {
+    sent.push({ to: mail.to, subject: mail.subject, text: mail.text });
   },
 }));
 import { resetLimiter } from "../../../src/accounts/limiter";
-import { MAX_PASSWORD, MIN_PASSWORD } from "../../../src/lib/account-types";
+import { CODE_LENGTH, MAX_PASSWORD, MIN_PASSWORD } from "../../../src/lib/account-types";
 
 const NAMES = [
   "DATABASE_URL",
@@ -74,18 +75,27 @@ describe("the settings of Better Auth", () => {
       requireEmailVerification: true,
       minPasswordLength: 10,
       maxPasswordLength: 128,
-      resetPasswordTokenExpiresIn: 1_800,
       revokeSessionsOnPasswordReset: true,
     });
-    expect(o.emailVerification).toMatchObject({ sendOnSignUp: true, autoSignInAfterVerification: false, expiresIn: 3_600 });
+    expect(o.emailVerification).toMatchObject({ sendOnSignUp: true, sendOnSignIn: true, autoSignInAfterVerification: true });
     expect(o.session).toMatchObject({ expiresIn: 604_800, updateAge: 86_400 });
     expect(o.session.cookieCache).toEqual({ enabled: true, maxAge: 300, strategy: "jwt" });
     expect(o.user.deleteUser.enabled).toBe(true);
     expect(o.advanced.defaultCookieAttributes).toEqual({ httpOnly: true, sameSite: "lax" });
   });
 
-  test("the email link only confirms the email: nobody is logged in by it", () => {
-    expect(buildOptions(fakePool).emailVerification.autoSignInAfterVerification).toBe(false);
+  test("the code plugin: 6 digits, 10 minutes, 5 tries, stored hashed, no sign-up by code", () => {
+    const plugin = buildOptions(fakePool).plugins[0];
+    expect(plugin.id).toBe("email-otp");
+    expect(plugin.options).toMatchObject({
+      otpLength: CODE_LENGTH,
+      expiresIn: 600,
+      allowedAttempts: 5,
+      storeOTP: "hashed",
+      disableSignUp: true,
+      overrideDefaultEmailVerification: true,
+    });
+    expect(CODE_LENGTH).toBe(6);
   });
 
   test("email sign-up is on only when an email can be sent (Gmail, or a laptop)", () => {
@@ -98,17 +108,42 @@ describe("the settings of Better Auth", () => {
     expect(buildOptions(fakePool).emailAndPassword.enabled).toBe(true);
   });
 
-  test("reset tokens are stored hashed, so someone who can only read the database cannot use them", () => {
+  test("stored codes are hashed, so someone who can only read the database cannot use them", () => {
     expect(buildOptions(fakePool).verification.storeIdentifier).toBe("hashed");
   });
 
-  test("the routes the app never uses are switched off", () => {
+  test("the routes the app never uses are switched off, the link ones and the code ones we do not need", () => {
     const { disabledPaths } = buildOptions(fakePool);
-    for (const path of ["/update-user", "/change-password", "/list-sessions", "/revoke-sessions", "/link-social", "/delete-user/callback"]) {
+    for (const path of [
+      "/update-user",
+      "/change-password",
+      "/list-sessions",
+      "/revoke-sessions",
+      "/link-social",
+      "/delete-user/callback",
+      "/request-password-reset",
+      "/reset-password",
+      "/verify-email",
+      "/send-verification-email",
+      "/sign-in/email-otp",
+      "/email-otp/check-verification-otp",
+      "/forget-password/email-otp",
+      "/email-otp/request-email-change",
+      "/email-otp/change-email",
+    ]) {
       expect(disabledPaths).toContain(path);
     }
     // What the app does use.
-    for (const path of ["/list-accounts", "/get-session", "/sign-out", "/delete-user", "/reset-password", "/verify-email"]) {
+    for (const path of [
+      "/list-accounts",
+      "/get-session",
+      "/sign-out",
+      "/delete-user",
+      "/email-otp/send-verification-otp",
+      "/email-otp/verify-email",
+      "/email-otp/request-password-reset",
+      "/email-otp/reset-password",
+    ]) {
       expect(disabledPaths).not.toContain(path);
     }
   });
@@ -131,7 +166,7 @@ describe("the settings of Better Auth", () => {
     expect(await validateUserInfo({ user: { emailVerified: false }, source: oauth })).toEqual({ error: "email_not_verified" });
     expect(await validateUserInfo({ user: {}, source: oauth })).toEqual({ error: "email_not_verified" });
     expect(await validateUserInfo({ user: { emailVerified: true }, source: oauth })).toBeUndefined();
-    // Sign-up by email is confirmed by the link, later.
+    // Sign-up by email is confirmed by the code, later.
     expect(await validateUserInfo({ user: { emailVerified: false }, source: { method: "email", action: "create-user" } })).toBeUndefined();
   });
 
@@ -162,19 +197,19 @@ describe("the settings of Better Auth", () => {
     const { rateLimit } = buildOptions(fakePool);
     expect(rateLimit.enabled).toBe(true);
     expect(rateLimit.customRules["/sign-in/email"]).toEqual({ window: 60, max: 10 });
-    expect(rateLimit.customRules["/sign-up/email"]).toEqual({ window: 600, max: 5 });
-    expect(rateLimit.customRules["/request-password-reset"]).toEqual({ window: 600, max: 5 });
-    expect(rateLimit.customRules["/reset-password"]).toEqual({ window: 600, max: 10 });
-    expect(rateLimit.customRules["/send-verification-email"]).toEqual({ window: 600, max: 3 });
+    expect(rateLimit.customRules["/sign-up/email"]).toEqual({ window: 600, max: 10 });
+    expect(rateLimit.customRules["/email-otp/send-verification-otp"]).toEqual({ window: 600, max: 5 });
+    expect(rateLimit.customRules["/email-otp/verify-email"]).toEqual({ window: 600, max: 20 });
+    expect(rateLimit.customRules["/email-otp/request-password-reset"]).toEqual({ window: 600, max: 10 });
+    expect(rateLimit.customRules["/email-otp/reset-password"]).toEqual({ window: 600, max: 20 });
     expect({ window: rateLimit.window, max: rateLimit.max }).toEqual({ window: 60, max: 100 });
     expect(EMAIL_LIMITS).toEqual({
       login: { max: 10, windowSeconds: 900 },
       loginAnywhere: { max: 100, windowSeconds: 900 },
-      // As long as a reset link lives.
-      forgot: { max: 3, windowSeconds: 1800 },
-      signUpAgain: { max: 3, windowSeconds: 3600 },
-      signUpAgainAnywhere: { max: 10, windowSeconds: 3600 },
-      resend: { max: 3, windowSeconds: 3600 },
+    });
+    expect(CODE_LIMITS).toEqual({
+      here: { max: 5, windowSeconds: 1800 },
+      anywhere: { max: 15, windowSeconds: 1800 },
     });
   });
 
@@ -255,17 +290,42 @@ describe("the settings of Better Auth", () => {
 });
 
 describe("the per-email hook", () => {
+  type FakeUser = { id: string; emailVerified: boolean; name?: string };
+  /** The users of the pretend database, by email. */
+  let users: Record<string, FakeUser>;
+  /** The password hash of each user. */
+  let hashes: Record<string, string>;
+  const internalAdapter = {
+    findUserByEmail: vi.fn(async (email: string) => (users[email] ? { user: { ...users[email], email } } : null)),
+    findAccounts: vi.fn(async (id: string) => [{ providerId: "credential", password: hashes[id] }]),
+  };
+  beforeEach(() => {
+    users = {};
+    hashes = {};
+  });
+
   /** Runs the hook the way Better Auth does. */
   async function run(path: string, body: unknown, extra: Record<string, unknown> = {}) {
-    const context = { options: {}, adapter: rows(), ...(extra.context as object) };
-    return (emailHook as unknown as (ctx: unknown) => Promise<unknown>)({ path, body, ...extra, context });
+    const context = { options: {}, adapter: rows(), internalAdapter, ...(extra.context as object) };
+    return (emailHook as unknown as (ctx: unknown) => Promise<unknown>)({
+      path,
+      body,
+      json: (value: unknown) => value,
+      ...extra,
+      context,
+    });
   }
   const from = (address: string) => new Request("http://localhost:3000/api/auth/sign-in/email", { headers: { "x-forwarded-for": address } });
 
   test("the email is trimmed and lower-cased before Better Auth sees it", async () => {
-    for (const path of ["/sign-in/email", "/sign-up/email", "/request-password-reset", "/send-verification-email"]) {
-      const result = (await run(path, { email: "  Ada@Example.COM ", password: "x" })) as { context: { body: { email: string; password: string } } };
-      expect(result.context.body).toEqual({ email: "ada@example.com", password: "x" });
+    users["ada@example.com"] = { id: "u1", emailVerified: false };
+    hashes.u1 = await hashPassword("x");
+    const paths = ["/sign-in/email", "/sign-up/email", "/email-otp/send-verification-otp", "/email-otp/verify-email", "/email-otp/request-password-reset", "/email-otp/reset-password"];
+    for (const path of paths) {
+      const body = { email: "  Ada@Example.COM ", password: "x", type: "email-verification" };
+      const result = (await run(path, body)) as { context: { body: { email: string; password: string } } };
+      if (path === "/email-otp/send-verification-otp") expect(result.context.body.email).toBe("ada@example.com");
+      else expect(result.context.body).toMatchObject({ email: "ada@example.com", password: "x" });
     }
   });
 
@@ -307,28 +367,105 @@ describe("the per-email hook", () => {
     await expect(run("/sign-in/email", { email: "ada@example.com", password: "x" })).rejects.toMatchObject({ statusCode: 429 });
   });
 
-  test("forgot password: the 4th try in 30 minutes (the life of a link) answers exactly like success, and does not go on", async () => {
-    for (let i = 0; i < 3; i++) expect(await run("/request-password-reset", { email: "ada@example.com" })).toHaveProperty("context");
-    const blocked = await run("/request-password-reset", { email: "Ada@example.com" });
-    expect(blocked).toEqual({
-      status: true,
-      message: "If this email exists in our system, check your email for the reset link",
+  test("forgot password: an email nobody signed up with is said so, and a known one goes on", async () => {
+    await expect(run("/email-otp/request-password-reset", { email: "nobody@example.com" })).rejects.toMatchObject({
+      statusCode: 400,
+      body: { code: "EMAIL_NOT_REGISTERED" },
     });
+    users["ada@example.com"] = { id: "u1", emailVerified: true };
+    expect(await run("/email-otp/request-password-reset", { email: " Ada@example.com" })).toHaveProperty("context");
   });
 
-  test("resend verification: the 4th try in an hour answers success silently", async () => {
-    for (let i = 0; i < 3; i++) expect(await run("/send-verification-email", { email: "ada@example.com" })).toHaveProperty("context");
-    expect(await run("/send-verification-email", { email: "ada@example.com" })).toEqual({ status: true });
+  test("forgot password: the 6th try from one address in 30 minutes is refused with 429, never a pretend 'sent'", async () => {
+    users["ada@example.com"] = { id: "u1", emailVerified: true };
+    for (let i = 0; i < 5; i++) expect(await run("/email-otp/request-password-reset", { email: "ada@example.com" }, { request: from("198.51.100.7") })).toHaveProperty("context");
+    await expect(run("/email-otp/request-password-reset", { email: "ada@example.com" }, { request: from("198.51.100.7") })).rejects.toMatchObject({ statusCode: 429 });
+    // The owner, from home, is not stopped by it.
+    expect(await run("/email-otp/request-password-reset", { email: "ada@example.com" }, { request: from("203.0.113.44") })).toHaveProperty("context");
   });
 
-  test("the limits of the three paths are counted apart", async () => {
-    for (let i = 0; i < 3; i++) await run("/request-password-reset", { email: "ada@example.com" });
-    expect(await run("/send-verification-email", { email: "ada@example.com" })).toHaveProperty("context");
-    expect(await run("/sign-in/email", { email: "ada@example.com", password: "x" })).toHaveProperty("context");
+  test("forgot password: one email from everywhere together gets 15 in 30 minutes", async () => {
+    users["ada@example.com"] = { id: "u1", emailVerified: true };
+    for (let i = 0; i < 15; i++) await run("/email-otp/request-password-reset", { email: "ada@example.com" }, { request: from(`198.51.100.${i + 1}`) });
+    await expect(run("/email-otp/request-password-reset", { email: "ada@example.com" }, { request: from("203.0.113.1") })).rejects.toMatchObject({ statusCode: 429 });
   });
 
-  test("sign-up has no per-email limit here (the emails it sends are counted where they are sent)", async () => {
-    for (let i = 0; i < 20; i++) expect(await run("/sign-up/email", { email: "ada@example.com" })).toHaveProperty("context");
+  test("send a new code: only for the sign-up kind, and only an account that is not confirmed gets one", async () => {
+    await expect(run("/email-otp/send-verification-otp", { email: "ada@example.com", type: "forget-password" })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(run("/email-otp/send-verification-otp", { email: "ada@example.com", type: "sign-in" })).rejects.toMatchObject({ statusCode: 400 });
+    // Unknown, or already confirmed: nothing goes out (the answer is the same).
+    expect(await run("/email-otp/send-verification-otp", { email: "ada@example.com", type: "email-verification" })).toEqual({ success: true });
+    users["ada@example.com"] = { id: "u1", emailVerified: true };
+    expect(await run("/email-otp/send-verification-otp", { email: "ada@example.com", type: "email-verification" })).toEqual({ success: true });
+    users["ada@example.com"] = { id: "u1", emailVerified: false };
+    expect(await run("/email-otp/send-verification-otp", { email: "ada@example.com", type: "email-verification" })).toHaveProperty("context");
+  });
+
+  test("send a new code: the 6th in 30 minutes from one address is refused with 429", async () => {
+    users["ada@example.com"] = { id: "u1", emailVerified: false };
+    const body = { email: "ada@example.com", type: "email-verification" };
+    for (let i = 0; i < 5; i++) await run("/email-otp/send-verification-otp", body, { request: from("198.51.100.7") });
+    await expect(run("/email-otp/send-verification-otp", body, { request: from("198.51.100.7") })).rejects.toMatchObject({ statusCode: 429 });
+    expect(await run("/email-otp/send-verification-otp", body, { request: from("203.0.113.44") })).toHaveProperty("context");
+  });
+
+  test("sign-up with an email that is already confirmed says so", async () => {
+    env(GMAIL);
+    users["ada@example.com"] = { id: "u1", emailVerified: true };
+    const adapter = rows();
+    await expect(run("/sign-up/email", { email: "Ada@example.com", ...SIGN_UP }, { context: { adapter } })).rejects.toMatchObject({
+      statusCode: 400,
+      body: { code: "EMAIL_TAKEN" },
+    });
+    // Nothing is deleted, and a confirmed account does not use up the owner's codes.
+    expect(adapter.deleteMany).not.toHaveBeenCalled();
+    users["ada@example.com"].emailVerified = false;
+    expect(await run("/sign-up/email", { email: "ada@example.com", ...SIGN_UP })).toHaveProperty("context");
+  });
+
+  test("sign-up again and again with one email: the 6th from one address in 30 minutes is refused with 429, and deletes nothing", async () => {
+    env(GMAIL);
+    users["ada@example.com"] = { id: "u1", emailVerified: false };
+    for (let i = 0; i < 5; i++) await run("/sign-up/email", { email: "ada@example.com", ...SIGN_UP }, { request: from("198.51.100.7") });
+    const adapter = rows();
+    await expect(run("/sign-up/email", { email: "ada@example.com", ...SIGN_UP }, { request: from("198.51.100.7"), context: { adapter } })).rejects.toMatchObject({ statusCode: 429 });
+    expect(adapter.deleteMany).not.toHaveBeenCalled();
+  });
+
+  test("sign-up and 'send a new code' share one count, 'forgot' has its own", async () => {
+    env(GMAIL);
+    users["ada@example.com"] = { id: "u1", emailVerified: false };
+    const resend = { email: "ada@example.com", type: "email-verification" };
+    for (let i = 0; i < 5; i++) await run("/email-otp/send-verification-otp", resend, { request: from("198.51.100.7") });
+    await expect(run("/sign-up/email", { email: "ada@example.com", ...SIGN_UP }, { request: from("198.51.100.7") })).rejects.toMatchObject({ statusCode: 429 });
+    expect(await run("/email-otp/request-password-reset", { email: "ada@example.com" }, { request: from("198.51.100.7") })).toHaveProperty("context");
+  });
+
+  test("the code only confirms an account together with its own password (a stranger's sign-up in between)", async () => {
+    users["victim@example.com"] = { id: "u2", emailVerified: false };
+    hashes.u2 = await hashPassword("the stranger's password");
+    // The victim has the code from the mail, but their own password does not match the replaced account.
+    await expect(
+      run("/email-otp/verify-email", { email: "victim@example.com", otp: "123456", password: "the victim's own password" }),
+    ).rejects.toMatchObject({ statusCode: 400, body: { code: "INVALID_OTP" } });
+    // No password at all, or not a string: the same answer.
+    await expect(run("/email-otp/verify-email", { email: "victim@example.com", otp: "123456" })).rejects.toMatchObject({ body: { code: "INVALID_OTP" } });
+    await expect(run("/email-otp/verify-email", { email: "victim@example.com", otp: "123456", password: 5 })).rejects.toMatchObject({ body: { code: "INVALID_OTP" } });
+    // An email nobody signed up with looks the same.
+    await expect(run("/email-otp/verify-email", { email: "ghost@example.com", otp: "123456", password: "x" })).rejects.toMatchObject({ body: { code: "INVALID_OTP" } });
+    // The right password goes on, and the email is normalised.
+    const result = (await run("/email-otp/verify-email", { email: " Victim@example.com ", otp: "123456", password: "the stranger's password" })) as {
+      context: { body: { email: string } };
+    };
+    expect(result.context.body.email).toBe("victim@example.com");
+  });
+
+  test("an account that is already confirmed cannot be 'confirmed' again by a code", async () => {
+    users["ada@example.com"] = { id: "u1", emailVerified: true };
+    hashes.u1 = await hashPassword("a long enough password");
+    await expect(run("/email-otp/verify-email", { email: "ada@example.com", otp: "123456", password: "a long enough password" })).rejects.toMatchObject({
+      body: { code: "INVALID_OTP" },
+    });
   });
 
   test("sign-up replaces an account whose email was never confirmed, in one statement", async () => {
@@ -389,15 +526,15 @@ describe("the per-email hook", () => {
     expect(adapter.deleteMany).not.toHaveBeenCalled();
   });
 
-  test("a link or a login may end only at our own pages, also when it looks like another folder", async () => {
-    const hostile = ["/..//evil.example", "/.//evil.example", "/x/..//evil.example", "/%2e%2e//evil.example", "/%2e//evil.example", "//evil.example", "https://evil.example", "/other"];
+  test("a login may end only at our own pages, also when it looks like another folder", async () => {
+    const hostile = ["/..//evil.example", "/.//evil.example", "/x/..//evil.example", "/%2e%2e//evil.example", "/%2e//evil.example", "//evil.example", "https://evil.example", "/other", "/reset-password", "/auth/done?from=email"];
     for (const value of hostile) {
       for (const name of ["callbackURL", "redirectTo", "errorCallbackURL", "newUserCallbackURL"]) {
         await expect(run("/sign-up/email", { email: "a@b.co", [name]: value }), `${name} ${value} in the body`).rejects.toMatchObject({
           statusCode: 403,
           body: { code: "INVALID_CALLBACK_URL", message: "Invalid callbackURL" },
         });
-        await expect(run("/verify-email", undefined, { query: { token: "bad", [name]: value } }), `${name} ${value} in the query`).rejects.toMatchObject({ statusCode: 403 });
+        await expect(run("/get-session", undefined, { query: { [name]: value } }), `${name} ${value} in the query`).rejects.toMatchObject({ statusCode: 403 });
       }
     }
     // Not a string at all.
@@ -405,79 +542,39 @@ describe("the per-email hook", () => {
   });
 
   test("our own pages are allowed, in the body and in the query, on every path", async () => {
-    expect(ENDS).toEqual(["/", "/auth/done", "/auth/done?window=small", "/auth/done?from=email", "/reset-password"]);
+    expect(ENDS).toEqual(["/", "/app", "/auth/done", "/auth/done?window=small"]);
     for (const value of ENDS) {
       expect(await run("/sign-up/email", { email: "a@b.co", callbackURL: value })).toHaveProperty("context");
       expect(await run("/sign-in/social", { provider: "google", callbackURL: value, errorCallbackURL: value })).toBeUndefined();
-      expect(await run("/verify-email", undefined, { query: { token: "t", callbackURL: value } })).toBeUndefined();
-      expect(await run("/request-password-reset", { email: `${ENDS.indexOf(value)}@b.co`, redirectTo: value })).toHaveProperty("context");
+      expect(await run("/get-session", undefined, { query: { callbackURL: value } })).toBeUndefined();
     }
   });
 
-  test("signing up again and again with one email sends its owner 3 emails in an hour, then none", async () => {
-    const { onExistingUserSignUp } = buildOptions(fakePool).emailAndPassword;
-    for (let i = 0; i < 6; i++) await onExistingUserSignUp({ user: { email: "Ada@Example.com", name: "Ada" } });
-    expect(sent.map((mail) => mail.to)).toEqual(Array(3).fill("Ada@Example.com"));
-    // Another email has its own count.
-    await onExistingUserSignUp({ user: { email: "bob@example.com" } });
-    expect(sent).toHaveLength(4);
+  test("the code mails go to the person, the right words for each kind, from the plugin's own callback", async () => {
+    const send = (buildOptions(fakePool).plugins[0].options as { sendVerificationOTP: (data: object, ctx?: unknown) => Promise<void> }).sendVerificationOTP;
+    const ctx = { context: { internalAdapter } };
+    users["ada@example.com"] = { id: "u1", emailVerified: false, name: "Ada" };
+    await send({ email: "ada@example.com", otp: "111111", type: "email-verification" }, ctx);
+    await send({ email: "ada@example.com", otp: "222222", type: "forget-password" }, ctx);
+    // Not used by the app: sends nothing.
+    await send({ email: "ada@example.com", otp: "333333", type: "sign-in" }, ctx);
+    expect(sent.map((mail) => [mail.to, mail.subject])).toEqual([
+      ["ada@example.com", "111111 is your BriefReady code"],
+      ["ada@example.com", "222222 is your BriefReady password code"],
+    ]);
+    expect(sent[0].text.startsWith("Hi Ada,")).toBe(true);
   });
 
-  test("resend verification is counted per email and address: a stranger cannot use up the owner's tries", async () => {
-    for (let i = 0; i < 3; i++) await run("/send-verification-email", { email: "ada@example.com" }, { request: from("198.51.100.7") });
-    expect(await run("/send-verification-email", { email: "ada@example.com" }, { request: from("198.51.100.7") })).toEqual({ status: true });
-    // The owner, from home.
-    expect(await run("/send-verification-email", { email: "ada@example.com" }, { request: from("203.0.113.44") })).toHaveProperty("context");
+  test("codes sent by a login are counted too: 15 in 30 minutes for one email, then none", async () => {
+    const send = (buildOptions(fakePool).plugins[0].options as { sendVerificationOTP: (data: object) => Promise<void> }).sendVerificationOTP;
+    for (let i = 0; i < 20; i++) await send({ email: "Ada@example.com", otp: "111111", type: "email-verification" });
+    expect(sent).toHaveLength(15);
   });
 
-  test("a stranger's 3 sign-ups from one address do not stop the owner's email from another address", async () => {
-    const { onExistingUserSignUp } = buildOptions(fakePool).emailAndPassword;
-    const { sendVerificationEmail } = buildOptions(fakePool).emailVerification;
-    const user = { email: "ada@example.com", name: "Ada" };
-    const stranger = from("198.51.100.7");
-    for (let i = 0; i < 3; i++) await sendVerificationEmail({ user, url: "http://localhost/x" }, stranger);
-    await onExistingUserSignUp({ user }, stranger);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(sent).toHaveLength(3);
-    // The owner signs up, from home: a mail goes.
-    await sendVerificationEmail({ user, url: "http://localhost/x" }, from("203.0.113.44"));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(sent).toHaveLength(4);
-  });
-
-  test("one email from everywhere together gets 10 sign-up emails an hour, then none", async () => {
-    const { onExistingUserSignUp } = buildOptions(fakePool).emailAndPassword;
-    for (let i = 0; i < 15; i++) await onExistingUserSignUp({ user: { email: "ada@example.com" } }, from(`198.51.100.${i + 1}`));
-    expect(sent).toHaveLength(10);
-    // Another email is not affected.
-    await onExistingUserSignUp({ user: { email: "bob@example.com" } }, from("198.51.100.1"));
-    expect(sent).toHaveLength(11);
-  });
-
-  test("a new confirmation link is not waited for, and is counted with the same 3 an hour", async () => {
-    const { sendVerificationEmail } = buildOptions(fakePool).emailVerification;
-    const user = { email: "ada@example.com", name: "Ada" };
-    // It answers at once, before the email is sent: a slow mail server must not show that the account exists.
-    const answered = sendVerificationEmail({ user, url: "http://localhost/x" });
-    expect(sent).toHaveLength(0);
-    await answered;
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(sent).toHaveLength(1);
-    for (let i = 0; i < 5; i++) await sendVerificationEmail({ user, url: "http://localhost/x" });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(sent.filter((mail) => mail.subject.includes("Confirm"))).toHaveLength(3);
-  });
-
-  test("a password reset ends the other reset links that are still out, then tells the owner", async () => {
-    // A real Better Auth on a database that is never asked: the pool connects only when it is used.
-    env({ DATABASE_URL: "postgres://nobody:nothing@127.0.0.1:1/none", CHATS_KEY: randomBytes(32).toString("base64") });
-    const { adapter } = await getAuth().$context;
-    const deleteMany = vi.spyOn(adapter, "deleteMany").mockResolvedValue(0);
-    await buildOptions(fakePool).emailAndPassword.onPasswordReset({ user: { id: "u1", email: "ada@example.com" } });
-    expect(deleteMany).toHaveBeenCalledWith({ model: "verification", where: [{ field: "value", value: "u1" }] });
+  test("a password reset tells the owner that the password changed", async () => {
+    await buildOptions(fakePool).emailAndPassword.onPasswordReset({ user: { email: "ada@example.com" } });
     await new Promise((resolve) => setTimeout(resolve, 5));
     expect(sent.map((mail) => mail.subject)).toEqual(["Your BriefReady password was changed"]);
-    await getPool().end().catch(() => {});
   });
 });
 

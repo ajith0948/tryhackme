@@ -30,7 +30,10 @@ export type AccountErrorCode =
   | "too_many"
   | "weak_password"
   | "bad_email"
-  | "link_expired"
+  | "not_registered"
+  | "email_taken"
+  | "wrong_code"
+  | "code_expired"
   | "log_in_again"
   | "cancelled"
   | "not_set_up"
@@ -42,6 +45,8 @@ export type AccountOutcome = { ok: true } | { ok: false; code: AccountErrorCode;
 
 export type SocialProvider = "google" | "github";
 
+/** How many digits the emailed code has. */
+export const CODE_LENGTH = 6;
 export const MIN_PASSWORD = 10;
 export const MAX_PASSWORD = 128;
 /** The longest name sign-up takes. The screen cuts to it, and the server refuses more. */

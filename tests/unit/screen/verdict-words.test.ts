@@ -52,7 +52,7 @@ describe("verdict words", () => {
   test("open: the first review says where the reply goes", () => {
     const open = { kind: "open" as const, toAsk: 7, optional: 2 };
     expect(verdictLine(open, first)).toBe(
-      "Ask these 7 questions first. When the client answers, paste their reply under their message.",
+      "Ask these 7 questions first. When the client answers, paste their reply below.",
     );
     expect(verdictLine(open, reply)).toBe("Ask these 7 questions, then you're good to go.");
   });

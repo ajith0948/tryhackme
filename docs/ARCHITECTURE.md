@@ -24,8 +24,8 @@ It never marks anything Confirmed.
 ## Chats
 
 The screen can hold several chats at once, listed on the left, and a chat can go on with the client's reply.
-Chats live in the page's memory (React state). A guest's chats are only there: nothing is stored, so refreshing the tab
-clears them. When someone logs in, their chats are also kept in their account (next section). A reply is just more of the client's text: the screen sends the first message and each reply joined with a blank line, and
+Chats live in the page's memory (React state), and the chats of the person who is logged in are also kept in their account
+(next section). A reply is just more of the client's text: the screen sends the first message and each reply joined with a blank line, and
 the engine reviews that text as usual, so every quote still points at the client's own words. The engine knows
 nothing about chats: what the reply settled (`replySummary`, `answeredLater` in `src/lib/chats.ts`) is worked out
 on the screen from the result, and the verdict's words live in `src/lib/verdict-words.ts`. The details and the
@@ -33,7 +33,8 @@ exact words on screen are in [CHATS.md](CHATS.md).
 
 ## Accounts and saved chats
 
-Login is optional: a review never needs it. The details, the limits and the steps to switch it on are in
+Only people who are logged in can use the app (`/app`). A visitor sees the landing page at `/`, and `POST /api/review` answers
+`401` to a visitor. The details, the limits and the steps to switch it on are in
 [ACCOUNTS.md](ACCOUNTS.md).
 
 ```
@@ -47,8 +48,7 @@ Login is optional: a review never needs it. The details, the limits and the step
                                             All three count tries in Redis, or in memory
 ```
 
-Without the keys, the site works for guests only and the login card says that login is being set up. The login code, the
-saving code and the About page are downloaded after the review page is ready, so they do not slow it down.
+Without the keys nobody can log in, and the login card says that login is not switched on yet.
 
 ## The stack
 
@@ -59,10 +59,10 @@ saving code and the About page are downloaded after the review page is ready, so
 | AI on the live site | Google Gemini, free tier: `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` as backup |
 | AI on a laptop (optional) | Qwen2.5 7B through Ollama |
 | Checking the AI's reply | Zod, and our own rules |
-| Login | Better Auth 1.7, in our own app. Email and password, Google, GitHub |
+| Login | Better Auth 1.7, in our own app. Email and password with a 6-digit code sent to the email, Google, GitHub |
 | Database | PostgreSQL on Neon, through `pg`. For accounts and saved chats only |
 | Rate limits | Redis on Upstash, or memory without it |
-| Emails | Gmail, through nodemailer |
+| Emails | Gmail, through nodemailer. Only the codes and "password changed" |
 | Tests | Vitest, Playwright |
 | Hosting | Vercel, free tier |
 
@@ -96,6 +96,6 @@ data, so the screen could be finished before the engine.
 | The AI cites a sentence number and exact words | We can prove every quote, or reject it |
 | Our templates write the brief and questions | Nothing invented can reach the client |
 | One AI call per review | Fast, free, and only one thing that can fail |
-| Login is optional | Anyone can try a review in one click. We never store a guest's text |
+| Login is needed to use the app | Only logged-in people use the AI, so the free limit is not used up by strangers. The text is stored only for them, encrypted |
 | Saved chats are encrypted before they reach the database | Client messages are private, even from someone who can read the database. Their owner can delete them |
 | Users are in our own database | No other company holds our accounts. Passwords are kept only as Argon2id hashes |

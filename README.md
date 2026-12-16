@@ -13,10 +13,10 @@ Live link: https://tryhackme-eosin.vercel.app
 
 ## How it works
 
-1. **Paste** the client's message (or try a sample).
-2. **Review.** Every point is sorted into **Confirmed**, **Unclear** or **Missing**. Confirmed and Unclear points show the client's exact words.
-3. **Edit and copy** the brief, the checklist and the questions, then send the questions to your client.
-4. **Log in** if you want to keep your chats. You never need an account to review a message.
+1. **Sign up** (a 6-digit code is sent to your email) or log in. Only logged-in people can review a message. Your chats are kept.
+2. **Paste** the client's message (or try a sample).
+3. **Review.** Every point is sorted into **Confirmed**, **Unclear** or **Missing**. Confirmed and Unclear points show the client's exact words.
+4. **Edit and copy** the brief, the checklist and the questions, then send the questions to your client.
 
 Why you can trust it:
 
@@ -25,8 +25,8 @@ Why you can trust it:
 - Vague words ("modern", "ASAP") can never be Confirmed.
 - The brief, checklist and questions are written by our code, never by the AI.
 - If the AI fails, you still get a result (the quick check), never a dead screen.
-- We never log what you paste. If you don't log in, we don't store it. If you log in, your chats are saved to your
-  account, encrypted, and you can delete them any time.
+- We never log what you paste. Only people who log in can use BriefReady, and their chats are saved to their
+  account, encrypted. They can delete them any time.
 - The message goes to Google Gemini to be read. We use Google's free plan, so Google may keep it and use it to improve
   its products. Leave out anything secret.
 - Email addresses, Indian mobile numbers and phone numbers that start with + are hidden before the message goes to the AI.
@@ -50,7 +50,7 @@ npm run dev
 Open http://localhost:3000. **One command runs everything:** the screen and the engine are the same Next.js app, and
 the engine answers at `/api/review`. Without a key you still get the quick check.
 
-**Login and saved chats** are off until their keys are there, and everything else works without them. To switch them
+**Login and saved chats** need their keys, and the app cannot be used without them (the engine and `npm run review` still work). To switch them
 on, follow "Switching it on" in [docs/ACCOUNTS.md](docs/ACCOUNTS.md).
 
 Optional: set `AI_PROVIDER=ollama` to use a local Qwen 2.5 7B model through [Ollama](https://ollama.com) instead.

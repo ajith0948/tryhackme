@@ -1,30 +1,42 @@
-# Accounts, saved chats and the About page
+# Accounts and saved chats
 
-Asked for by the team on 15 December. Three things:
+Updated 16 December. BriefReady is for people who are logged in. Three things:
 
-1. **An account:** sign up, log in, Google (OAuth 2.0), forgot password.
-2. **Saved chats:** when someone is logged in, their chats are kept and come back next time.
-3. **A real About page:** the login on the left, what BriefReady does and how it helps on the right, and the system
-   architecture below, in the look of the team's picture.
+1. **An account:** sign up with a 6-digit code sent to the email, log in, Google and GitHub (OAuth 2.0), forgot password with a code.
+2. **Saved chats:** the chats of a logged-in person are kept and come back next time.
+3. **The pages:** `/` is the landing page for visitors (see `docs/ABOUT-PAGE.md`), `/login` and `/signup` hold the login card, `/app` is the app.
+
+## The pages
+
+| Address | Who sees what |
+|---|---|
+| `/` | A visitor: the landing page. A person who is logged in goes to `/app` |
+| `/login`, `/signup` | The login card on its own page. A person who is logged in goes to `/app` |
+| `/app` | The app (chats on the left, profile at the bottom left). A visitor goes to `/login` |
+| `/auth/done` | The end of the Google or GitHub window. Nothing else uses it |
+| `POST /api/review` | `401` "Please log in to use BriefReady." for a visitor. `503` when the login cannot be checked |
+
+The pages check the login on the server with `getSessionUser({ headers })`. It throws when the database is down: `/`, `/login` and
+`/signup` then show the visitor page, and `/app` goes to `/login`.
 
 ## Decisions
 
 | Question | Answer | Why |
 |---|---|---|
-| Is login needed to use BriefReady? | **No.** The review works for guests exactly as before | Anyone can try it in one click |
-| Database | PostgreSQL on Neon | Matches the architecture picture. Deleting a user deletes their chats. Free plan: 1 GB, wakes up by itself |
-| Login code | Better Auth 1.7, inside our app | We do not write our own login security. Users stay in our own database |
+| Is login needed to use BriefReady? | **Yes.** The AI is only used by people who are logged in | The owner's rule. It also keeps the free AI limit from being used up by strangers |
+| Database | PostgreSQL on Neon | Deleting a user deletes their chats. Free plan: 1 GB, wakes up by itself |
+| Login code | Better Auth 1.7 with its `emailOTP` plugin, inside our app | We do not write our own login security. Users stay in our own database |
+| Confirming an email | A 6-digit code, 10 minutes, 5 tries, stored hashed. No links | A link in a mail can log a browser in as someone else. A code is typed by the person who has the mail open |
 | Passwords | Hashed with Argon2id (19 MiB, 2 passes, 1 lane), from Node's own `crypto` | OWASP's first choice. A hash cannot be turned back into the password |
 | Session | A random session id in the database, plus a 5-minute signed JWT, both in HttpOnly cookies | The JWT saves database reads. The database row lets us log a device out |
 | Rate limits | Upstash Redis. Without it, memory | Counts are shared by all servers |
 | Email | Gmail with an app password, through nodemailer | No new service to sign up for |
-| Saved chats | Encrypted with AES-256-GCM before they reach the database | The client's words are private, even from someone who can read the database (someone who can also change rows can always replace a password hash) |
+| Saved chats | Encrypted with AES-256-GCM before they reach the database | The client's words are private, even from someone who can read the database |
 
 **Product rule 6 becomes:** the client's text is never logged. It is stored only for people who log in, encrypted,
-and they can delete it. We never store a guest's text.
+and they can delete it.
 
-Nothing may break when the keys are missing (how to add them: "Switching it on", at the end). With no keys, the site works as a guest-only site and the login card
-says **"Login is being set up. You can use BriefReady without it."**
+With no keys, the app cannot be used: the login card says **"Login is not switched on yet."** (how to add the keys: "Switching it on", at the end).
 
 ## Keys (`.env.local` on a laptop, Environment Variables on Vercel)
 
@@ -36,113 +48,95 @@ says **"Login is being set up. You can use BriefReady without it."**
 | `CHATS_KEY` | 32 random bytes in base64. Encrypts the saved chats. If it is lost, saved chats cannot be read |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Optional |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub sign-in. Optional |
-| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Sends the emails. Needed for email sign-up and forgot password. Also read as `G_MAIL_ID`, `APP_PASSWORD` (the names the team already uses) |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Sends the codes. Needed for email sign-up and forgot password. Also read as `G_MAIL_ID`, `APP_PASSWORD` (the names the team already uses) |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Rate limits. Also read as `KV_REST_API_URL`, `KV_REST_API_TOKEN` (Vercel's names) |
 
 `accountsReady` = `DATABASE_URL`, `BETTER_AUTH_SECRET` and a valid `CHATS_KEY` are set.
-Email login is on when `accountsReady` and Gmail is set (on a laptop, without Gmail, the email is printed in the
+Email login is on when `accountsReady` and Gmail is set (on a laptop, without Gmail, the code mail is printed in the
 terminal instead; never in production). When it is off, the server refuses email sign-ups too, not only the form: nobody
-could confirm an account, and each one would block its email's owner from the other ways to log in. Google and GitHub are each on when `accountsReady` and both their keys are set.
+could confirm an account. Google and GitHub are each on when `accountsReady` and both their keys are set.
 
-**The home page is made once, when the site is built,** so that it opens at once. It reads the keys at that moment. After
-adding or changing a key on Vercel, deploy again, or the page will not show it.
-
-Login needs **Node.js 24.7 or newer** (Argon2id is new in Node's `crypto`). Reviews work on Node 22 too.
+Login needs **Node.js 24.7 or newer** (Argon2id is new in Node's `crypto`).
 
 ## Files
 
-| File | What it does | Built by |
-|---|---|---|
-| `src/lib/account-types.ts` | The types both halves share | Lead (Opus) |
-| `src/accounts/config.ts` | Reads the keys. `loginMethods()`, `accountsReady()` | Sonnet A |
-| `src/accounts/password.ts` | `hashPassword`, `verifyPassword` (Argon2id) | Sonnet A |
-| `src/accounts/limiter.ts` | `hit(key, {max, windowSeconds})`: Redis, or memory | Sonnet A |
-| `src/accounts/email.ts` | `sendEmail` and the email texts | Sonnet A |
-| `src/accounts/auth.ts` | `getAuth()`: Better Auth, made on first use | Sonnet A |
-| `src/app/api/auth/[...all]/route.ts` | Better Auth's routes | Sonnet A |
-| `src/lib/account-client.ts` | What the screen calls: `signIn`, `watchAccount`, … Downloaded after the review page is ready | Sonnet A |
-| `src/lib/use-account.ts` | `useAccount(loginOn)`: who is logged in. Called once, in `app-shell.tsx` | Opus |
-| `src/lib/use-part.ts` | `usePart(needed, load)`: downloads a part of the app later, and tries again if that fails | Opus |
-| `scripts/db-setup.ts` | `npm run db:setup`: makes the tables. Safe to run twice | Sonnet A |
-| `src/accounts/chat-crypto.ts` | `seal`, `open` (AES-256-GCM) | Sonnet B |
-| `src/accounts/chat-store.ts` | Reads and writes the `chat` table | Sonnet B |
-| `src/accounts/chat-routes.ts`, `src/app/api/chats/route.ts`, `src/app/api/chats/[id]/route.ts` | The chats API | Sonnet B |
-| `src/accounts/chat-live.ts` | Joins the chats API to the real login, database and limits | Sonnet B |
-| `src/lib/saved-chat.ts` | `toSaved(chat)`, `fromSaved(data)`, the Zod shape | Sonnet B |
-| `src/lib/saved-chats-sync.ts` | Loads, saves and deletes chats while logged in. Plain code, tested without React | Sonnet B |
-| `src/lib/use-saved-chats.ts` | The React hook around it: `{ status, saveNow }` | Sonnet B |
-| `src/lib/chats.ts` | Two new actions: `load` and `reset` | Sonnet B |
-| `src/components/account/*` | The login card, the sidebar account button | Haiku A |
-| `src/app/reset-password/page.tsx`, `src/app/auth/done/page.tsx` | The two small pages | Haiku A |
-| `src/components/about/*` | The About page | Haiku B |
-| `src/components/app-shell.tsx`, `src/app/page.tsx`, `src/components/info-page.tsx` | Joining it all | Opus |
-| `src/components/save-note.tsx` | The line that says where the chats are | Opus |
-| `src/components/first-page.tsx` | Opens the About page for `/?page=about`, without showing the review page first | Opus |
-| `tests/e2e/account.spec.ts` | The whole login journey in a real browser. Its first lines say how to run it | Opus |
+| File | What it does |
+|---|---|
+| `src/lib/account-types.ts` | The types both halves share, and `CODE_LENGTH = 6` |
+| `src/accounts/config.ts` | Reads the keys. `loginMethods()`, `accountsReady()` |
+| `src/accounts/password.ts` | `hashPassword`, `verifyPassword` (Argon2id) |
+| `src/accounts/limiter.ts` | `hit(key, {max, windowSeconds})`: Redis, or memory |
+| `src/accounts/email.ts` | `sendEmail`, `confirmCodeMail`, `resetCodeMail`, `passwordChangedMail` |
+| `src/accounts/auth.ts` | `getAuth()`: Better Auth, made on first use. `getSessionUser()`. The before-hook with our checks |
+| `src/app/api/auth/[...all]/route.ts` | Better Auth's routes |
+| `src/lib/account-client.ts` | What the screen calls: `signUp`, `confirmEmail`, `resendCode`, `signIn`, `requestReset`, `resetPassword`, `watchAccount`, … |
+| `src/lib/use-account.ts` | `useAccount(loginOn)`: who is logged in |
+| `scripts/db-setup.ts` | `npm run db:setup`: makes the tables. Safe to run twice |
+| `src/accounts/chat-*.ts`, `src/app/api/chats/**` | Encryption, storage and the chats API |
+| `src/lib/saved-chat.ts`, `saved-chats-sync.ts`, `use-saved-chats.ts` | Loads, saves and deletes chats while logged in |
+| `src/components/account/*` | The login card (`login-card.tsx`, `auth-page.tsx`), the profile menu, the delete-account dialog, the Google/GitHub end page |
+| `src/app/login`, `src/app/signup`, `src/app/app`, `src/app/auth/done` | The pages |
+| `src/components/app-shell.tsx`, `save-note.tsx` | The app's sidebar, and the line that says where the chats are |
+| `tests/e2e/account.spec.ts` | The whole way in a real browser. Its first lines say how to run it |
+| `tests/e2e/fixtures.ts` | Makes one real test account for the other browser tests and fakes `/api/chats` |
 
 ## Server rules
 
 **Better Auth options**
 - Base path `/api/auth`. `pg` pool on the pooled address, `max: 5`, made on first use, so `next build` works without keys.
-- `emailAndPassword`: `requireEmailVerification: true`, password 10 to 128 characters, `revokeSessionsOnPasswordReset: true`,
-  reset link valid 30 minutes, used once. Our own `password.hash` and `password.verify`.
-- `emailVerification`: sent on sign-up, valid 1 hour, `autoSignInAfterVerification: false`. The link only confirms the
-  email. The person then logs in with their password. A link that logged a browser in would log it into the account of
-  whoever sent the link.
-- The answer to sign-up and to forgot password is the same whether the email exists or not. An existing owner gets
-  a "someone tried to sign up with your email" email. A changed password sends a "your password was changed" email.
-- Emails go out after the answer (`after` from `next/server`, through `advanced.backgroundTasks`, and `inBackground` for
-  the verification email, which Better Auth would otherwise wait for), so the time taken does not give away whether an
-  account exists.
-- The newest sign-up for an email that nobody confirmed **replaces** the older one (the older account is deleted before
-  the new one is made). The new person gets their own password and their own link, and the older link stops working. So
-  a stranger who signs up first with someone's email gets nothing from it.
-- A Google login that Google says has a confirmed email also deletes an unconfirmed account in its way (`mapProfileToUser`).
-  A Google or GitHub login whose email the provider does NOT confirm makes no account (`user.validateUserInfo`,
-  error `email_not_verified`).
-- Links and logins may end only at our own pages: `/`, `/auth/done`, `/auth/done?window=small`, `/auth/done?from=email`,
-  `/reset-password`. Anything else in `callbackURL`, `redirectTo`, `errorCallbackURL` or `newUserCallbackURL` is a `403`
-  (Better Auth 1.7.30 turns `/..//evil.example` into a redirect to another site).
-- Reset tokens are stored hashed (`verification.storeIdentifier: "hashed"`). A reset ends every other reset link that is still out.
-- Routes the app never uses are switched off (`disabledPaths`: update-user, change-password, list-sessions, link-social and
-  the like). The app does use `/list-accounts`.
-- Sign-up refuses a name over 100 letters and any `image`. The screen cuts the name to 100.
-- The greeting in an email uses the name only when it looks like a name (letters, up to 4 words, 40 characters).
-  Otherwise it is "Hi,". The email goes to somebody else, and a name with a web address would be our own mail carrying
-  a stranger's message.
-- Better Auth's log keeps the message and drops the details (a database error can hold an email).
-- Google and GitHub with PKCE and state (Better Auth does this). Store no OAuth tokens we do not need; encrypt what is stored.
-- A Google or GitHub login never joins an account that was made another way. The person logs in the way they did the first time, or uses Forgot password.
-  Never a way to take over an account someone else pre-registered: an unconfirmed account is replaced by the next sign-up and by a Google login that
-  proves the email, and its link and password stop working. (`disableImplicitLinking`, with `requireLocalEmailVerified` as a second lock.)
-  The reason: a stranger signs up with the owner's email, the owner opens our real confirmation email, and the account is
-  then confirmed with the stranger's password. If Google could join it, that password would still open it. Forgot password
-  ends the stranger's password and sessions.
-- A sign-up deletes the waiting (unconfirmed) account of that email in one statement, and only when Better Auth will not refuse the
-  sign-up (a good name, a password of 10 to 128 characters, and a way to send email). A refused sign-up deletes nothing, and a link opened at the same
-  moment cannot lose a confirmed account.
-- Session: 7 days, renewed daily. `cookieCache`: on, 300 seconds, `strategy: "jwt"`.
+- `emailAndPassword`: `requireEmailVerification: true`, password 10 to 128 characters, `revokeSessionsOnPasswordReset: true`.
+  Our own `password.hash` and `password.verify`.
+- `emailOTP` plugin: 6 digits, 10 minutes, 5 tries, `storeOTP: "hashed"`, `disableSignUp`, `overrideDefaultEmailVerification`,
+  `sendOnSignUp`, `sendOnSignIn`, `autoSignInAfterVerification`.
+- **A code only confirms an account together with ITS password.** The screen sends the password with the code, and our
+  before-hook checks it against the stored hash of that unconfirmed account before the code is used up. Otherwise a
+  stranger who signs up again with someone's email, between the owner's sign-up and the owner typing the code, would get an account
+  confirmed with the stranger's password. A wrong password gets the same answer as a wrong code (`INVALID_OTP`).
+- Sign-up with the email of a **confirmed** account: `EMAIL_TAKEN`. With an unconfirmed one: the newer sign-up **replaces** the older
+  (the older account is deleted first), with its own password and its own code.
+- Log in with the right password before confirming: `403 EMAIL_NOT_VERIFIED`, and a new code is mailed.
+- Forgot password with an email that has no account: `EMAIL_NOT_REGISTERED` (the owner asked for this). With an account: a code is
+  mailed. The reset changes the password, ends every other session and mails "your password was changed". The screen then logs in
+  with the new password. A Google-only account that does this gets a password too.
+- A new confirmation code can be asked for only with type `email-verification`, and is sent only to an unconfirmed account.
+- Emails go out after the answer (`after` from `next/server`, through `advanced.backgroundTasks`). In the mail logs we write
+  `[email] <kind>: accepted N, rejected N`, never an address, a code or a name.
+- A Google login that Google says has a confirmed email also deletes an unconfirmed account in its way. A Google or GitHub login
+  whose email the provider does NOT confirm makes no account (error `email_not_verified`).
+- Logins may end only at our own pages: `/`, `/app`, `/auth/done`, `/auth/done?window=small`. Anything else in `callbackURL`,
+  `redirectTo`, `errorCallbackURL` or `newUserCallbackURL` is a `403`.
+- Routes the app never uses are switched off (`disabledPaths`): the link routes (`/request-password-reset`, `/reset-password`,
+  `/verify-email`, `/send-verification-email`), `/sign-in/email-otp`, `/email-otp/check-verification-otp`,
+  `/forget-password/email-otp`, `/email-otp/request-email-change`, `/email-otp/change-email`, update-user, change-password,
+  list-sessions, link-social and the like. The app does use `/list-accounts`.
+- Sign-up refuses a name over 100 letters and any `image`.
+- The greeting in a mail uses the name only when it looks like a name (letters, up to 4 words, 40 characters). Otherwise it is "Hi,".
+- Google and GitHub with PKCE and state (Better Auth does this). No OAuth tokens are kept.
+- A Google or GitHub login never joins an account that was made another way (`disableImplicitLinking`, with
+  `requireLocalEmailVerified` as a second lock). The person logs in the way they did the first time, or uses Forgot password.
+- Session: 7 days, renewed daily. `cookieCache`: on, 300 seconds, `strategy: "jwt"`. The pages read the session from the database.
 - `deleteUser` on. Password users type their password. Others need a login from the last day.
 - Telemetry off. Cookies HttpOnly, SameSite=Lax, Secure in production.
 - On Vercel the visitor's address comes from `x-vercel-forwarded-for` only.
 
 **Rate limits**
 
-| What | Each visitor | Each email |
+| What | Each visitor (address) | Each email |
 |---|---|---|
-| Log in | 10 in a minute | 10 in 15 minutes from one address, and 100 in 15 minutes from everywhere together. The first is per address, so a stranger cannot lock the owner out from somewhere else |
-| Sign up | 5 in 10 minutes | Emails sent because of it (to the owner, or a new confirmation link): 3 in an hour from one address, and 10 in an hour from everywhere together. Over that the answer is the same and no email goes |
-| Forgot password | 5 in 10 minutes | 3 in 30 minutes (the life of a link, so one working link is always in the inbox). Over that, the same "check your email" answer, and no email |
-| Reset password | 10 in 10 minutes | |
-| Send the verification email again | 3 in 10 minutes | 3 in an hour from one address, silent as above |
+| Log in | 10 in a minute | 10 in 15 minutes from one address, and 100 in 15 minutes from everywhere together |
+| Sign up | 10 in 10 minutes | Codes: 5 in 30 minutes from one address, 15 from everywhere. Sign up and "Send a new code" share this count |
+| Send a new code | 5 in 10 minutes | The same count as sign up |
+| Confirm with a code | 20 in 10 minutes | 5 tries for each code |
+| Forgot password | 10 in 10 minutes | Codes: 5 in 30 minutes from one address, 15 from everywhere (its own count) |
+| Reset with a code | 20 in 10 minutes | 5 tries for each code |
+| Codes sent by a log in | | A backstop of 15 in 30 minutes |
 | Delete account | 5 in 10 minutes | |
-| Everything else under `/api/auth` | 100 in a minute, all of it together: a made-up path counts with the rest, whatever window Better Auth gives it | |
+| Everything else under `/api/auth` | 100 in a minute, all of it together | |
 | `/api/chats` | | 120 in a minute per user |
-| `/api/review` | 30 in an hour (as before, now shared through Redis) | |
+| `/api/review` | 30 in an hour | |
 
-Emails and addresses are never put in Redis as they are: the key holds an HMAC of them. If Redis fails, use memory.
-Never let a Redis error stop a review or a login.
-
+Over a limit the answer is `429`, never a made-up "sent". Emails and addresses are never put in Redis as they are: the key
+holds an HMAC of them. If Redis fails, use memory. Never let a Redis error stop a review or a login.
 **The `chat` table**
 
 ```sql
@@ -171,43 +165,31 @@ device stops at once), then use only that user's rows. Never log a body.
 
 `PUT` and `DELETE` also check that the `Origin` header is our own site (`403`). Every answer has `Cache-Control: no-store`.
 
+
 ## Saving on the screen
 
 - **What is saved:** `id`, `text`, `turns`, `result`, `draft`, `tab`, `reply`. Not: pending requests, errors, `updating`.
-  A chat with a result comes back as `done`, without one as `editing`. `round` and `seenRound` come back equal, so no
-  "new result" dot.
+  A chat with a result comes back as `done`, without one as `editing`.
 - **When:** 1.5 seconds after a chat changed, and only if its saved part changed. Never while a review is running, and
   never an empty chat.
-- **Logging in:** the chats already open in the tab are kept, on top, and saved. The account's chats come after them.
-  If the open chat is empty it stays open. The same chat id is never shown twice.
+- **Opening the app:** the account's chats are loaded. An empty chat that is open stays open. The same chat id is never shown twice.
 - **`FIRST_CHAT_ID` is the same in every tab.** It must be saved under a fresh id, or it would overwrite last week's chat.
 - **Deleting a chat** deletes it on the server. Undo saves it again.
-- **Logging out** waits for the last save (4 seconds at most), then clears every chat from the screen, so the next
-  person on a shared computer sees nothing.
+- **Log out** (profile menu, bottom left) waits for the last save (4 seconds at most), signs out and goes to `/`.
+  **Delete account** asks for the password (if the account has one), deletes the account and every chat, and goes to `/`.
 - **If saving fails,** keep trying (2, 4, 8, up to 60 seconds) and say so. Never lose what is on screen.
-- **If the login is gone** (it ran out, or was ended on another device), the chats leave the screen and a message says
-  **You were logged out** "Log in to see your chats again."
-- **Google login opens in a small window,** because leaving the page would lose a guest's chats. The window ends at
-  `/auth/done?window=small`, which tells the first tab through a `BroadcastChannel` named `briefready-account` and
-  closes. If the browser blocks the small window, the login card asks first: allow small windows and try again, or go on
-  in this tab (that clears the chats in this tab).
-- **The link in the sign-up email** ends at `/auth/done?from=email`, in a tab of its own. It only confirms the email and
-  logs nobody in. The page says **Your email is confirmed.** with the line "Go back to the BriefReady tab and log in, or
-  log in here." and a link to `/?page=about#login-card`, a full-width blue **Log in** button. An expired or wrong link says **This link doesn't work any more.** The
-  tab then sends a `confirmed` message (only the word, nothing else). The first tab does not log in by itself: its login
-  card, if it is on "check your email", shows the heading **Log in with your password.** and the line **An email was
-  confirmed in another tab. If it was yours, log in with your password.** with the email still filled in, and the
-  password box empty. The line does not name the email, because the card cannot know which address was confirmed. A link that logged the browser in would log it into the account of
-  whoever sent the link.
+- **If the login is gone** (it ran out, or was ended in another tab or device), the app goes to `/login`. A failed check
+  (network, a server error) keeps the person as they were: only the server saying "nobody" ends the session on screen.
+- **Google and GitHub open in a small window** from the login card. The window ends at `/auth/done?window=small`, which tells the first
+  tab through a `BroadcastChannel` named `briefready-account` and closes; the first tab then goes to `/app`. If the browser blocks
+  the small window, the card offers to go on in the same tab (it ends at `/app`).
 
-**The line at the bottom of the sidebar** (on a phone: under the Chat select, only when logged in). It must always be true.
+**The line above the profile button** (only when there is something to say). It must always be true.
 
 | When | Words |
 |---|---|
-| Guest | "Chats stay in this tab. Refreshing clears them." With login switched on, also the button **Log in to keep them** |
-| Logged in, fetching the chats | "Loading your chats…" |
+| Fetching the chats | "Loading your chats…" |
 | A change is waiting or on its way | "Saving…" |
-| All saved | "Saved to your account." |
 | The server or the network failed | "Not saved yet. Trying again." |
 | 100 chats already | "Your account is full. Delete a chat to save new ones." |
 | The server will not take one chat | "One chat can't be saved. It may be too long." |
@@ -216,46 +198,43 @@ device stops at once), then use only that user's rows. Never log a body.
 ## What the screen calls (`src/lib/account-client.ts`)
 
 ```ts
-watchAccount(onChange: (account: Account) => void): () => void   // Account: { user, loading, refresh() }
-signIn(input: { email: string; password: string }): Promise<AccountOutcome>
-signUp(input: { name: string; email: string; password: string }): Promise<AccountOutcome>
-signInWith(provider: "google" | "github"): Promise<AccountOutcome>
-requestReset(email: string): Promise<AccountOutcome>
-resetPassword(input: { token: string; password: string }): Promise<AccountOutcome>
-resendVerification(email: string): Promise<AccountOutcome>
-signOut(): Promise<AccountOutcome>
-deleteAccount(input: { password?: string }): Promise<AccountOutcome>
+signUp({ name, email, password })              // ok = a 6-digit code was emailed
+confirmEmail({ email, code, password })        // ok = email confirmed AND logged in
+resendCode(email)                              // ok = a new sign-up code was emailed
+signIn({ email, password })                    // ok = logged in. code "not_verified" = password right, email not confirmed, a new code was just emailed
+requestReset(email)                            // ok = code emailed. code "not_registered" for an unknown email
+resetPassword({ email, code, password })       // ok = password changed AND logged in with it
+signInWith(provider, sameTab?)   signOut()   deleteAccount({ password? })   watchAccount(onChange)   finishSignIn(smallWindow)
 ```
 
 None of them throws. `AccountOutcome` is `{ ok: true } | { ok: false; code: AccountErrorCode; message: string }`, and
-`message` is ready to show.
+`message` is ready to show. After `ok` from `confirmEmail`, `signIn`, `resetPassword` or the Google window, the screen goes to `/app`.
 
 ## The words on the login card
 
 | Where | Words |
 |---|---|
 | Tabs | **Log in** · **Sign up** |
-| Under the title | Log in: "Welcome back. Your chats are waiting." Sign up: "Save your chats and pick them up on any device." |
-| Google, GitHub | Continue with Google · Continue with GitHub, then "or with your email" |
-| Fields | Name · Email · Password (with a Show / Hide button). Sign up hint: "At least 10 characters." |
-| Main button | Log in → "Logging in…" · Sign up → "Creating your account…" |
+| Titles | "Log in to BriefReady" · "Create your account" |
+| Google, GitHub | Continue with Google · Continue with GitHub, then "or" |
+| Fields | Username (sign up only) · Email · Password (with a Show / Hide button). Sign up hint: "At least 10 characters." |
 | Link | Forgot password? |
-| After sign-up | **Check your email** "Open the email we send to {email} to finish. We send only a few an hour to one address, so if nothing comes, try again in an hour." Button: Send it again |
-| Forgot password | **Forgot your password?** "Type your email and we'll send you a link to set a new one." Button: Send the link |
-| After that | **Check your email** "If {email} has an account, a link is on its way. It works for 30 minutes." |
-| New password page | **Set a new password**: New password · Type it again · Save password. Then "Password changed. Log in with your new password." |
+| After sign-up, or a login that says `not_verified` | **Check your email** "We sent a 6-digit code to {email}. It works for 10 minutes. Look in spam too." One field, "6-digit code". Buttons: Confirm and log in · Send a new code (30 second wait) · Use a different email |
+| Forgot password | **Forgot your password?** "Type your email and we will send you a code to set a new password." Button: Send code |
+| Unknown email | "This email isn't registered. Please sign up first." with a Sign up link |
+| Reset | **Set a new password**: the code, New password, Change password and log in |
+| Email already has an account | "This email already has an account. Please log in." |
+| Not verified yet | "Confirm your email first. We sent you a new code." |
+| Wrong code | "That code isn't right. Check the email and try again." |
+| Old code | "That code no longer works. Press Send a new code." |
 | Wrong login | "That email and password don't match." |
-| Not verified yet | "Open the link in your email first." with Send it again |
-| After the link in the email (another tab) | Heading "Log in with your password." Line "An email was confirmed in another tab. If it was yours, log in with your password." |
 | Google or GitHub, email already has an account made another way (`error=account_not_linked`) | "This email already has an account here, made another way. Log in the way you did the first time, or use Forgot password." |
 | Google or GitHub, email not confirmed by the provider (`error=email_not_verified`) | "That email is not confirmed with Google or GitHub yet. Confirm it there, then try again." |
 | Google or GitHub, any other failure | "That didn't work. Close this window and try again." (small window), or "That didn't work. Please try again." (normal tab) |
 | Small window blocked by the browser | "Your browser blocked the small login window." with "Go on in this tab" |
 | Too many tries | "Too many tries. Please wait a few minutes and try again." |
-| No keys yet | "Login is being set up. You can use BriefReady without it." |
-| Under the card, always | "No account needed to review a message. If you log in, your chats are saved, encrypted, and you can delete them any time." |
-| Logged in | The name and email, "Your chats are saved to this account.", buttons: Go to my chats · Log out · Delete account |
-| Delete account | "This deletes your account and every saved chat. It can't be undone." (password box if they have one) Delete everything · Keep my account |
+| No keys yet | "Login is not switched on yet." |
+| Delete account (profile menu) | "Your account and all your chats are deleted for good." (password box if they have one) |
 
 ## Switching it on
 
@@ -296,7 +275,7 @@ node -e "const r=()=>require('crypto').randomBytes(32).toString('base64');consol
 
 ### 4. Emails (Gmail)
 
-The site sends its emails from a Gmail account. A personal account works. A school or work account often does not.
+The site sends its codes from a Gmail account. A personal account works. A school or work account often does not.
 
 1. Turn on **2-Step Verification** first: https://myaccount.google.com/security. Without it, Google gives no app password.
 2. Go to https://myaccount.google.com/apppasswords.
@@ -347,7 +326,7 @@ npm run db:setup
 
 It ends with **Done.** Running it twice is safe. If a key is missing or wrong, it says which one.
 
-Now run `npm run dev`, open http://localhost:3000 and click **Log in**. Sign up, open the link in the email, write a
+Now run `npm run dev`, open http://localhost:3000 and click **Sign up**. Sign up, type the 6-digit code from the email (on a laptop without Gmail, it is printed in the terminal), write a
 chat, refresh the page. The chat is still there.
 
 ### 8. The live site (Vercel)
@@ -356,7 +335,7 @@ chat, refresh the page. The chat is still there.
 2. Add every key you filled in above, with the same names and values. Two things are different:
    - `BETTER_AUTH_URL` is `https://tryhackme-eosin.vercel.app`
    - the GitHub keys, if you use them, are those of the second GitHub app
-3. Choose the **Production** environment only. Test links that Vercel makes for other branches then stay guest-only.
+3. Choose the **Production** environment only. Test links that Vercel makes for other branches then stay switched off.
    Login would not work there anyway: Google sends people back to the live address.
 4. `CHATS_KEY` must be the same on the laptop and on Vercel if both use the same database.
 5. In the project's settings, find **Node.js Version**. Choose 24.x or newer.
@@ -368,28 +347,40 @@ chat, refresh the page. The chat is still there.
 
 | What you see | What to check |
 |---|---|
-| "Login is being set up" | One of `DATABASE_URL`, `BETTER_AUTH_SECRET`, `CHATS_KEY` is missing, or `CHATS_KEY` is not the exact line from step 3. On Vercel: was it deployed again? |
-| Only Google, no email and password | `GMAIL_USER` or `GMAIL_APP_PASSWORD` is missing |
+| "Login is not switched on yet" | One of `DATABASE_URL`, `BETTER_AUTH_SECRET`, `CHATS_KEY` is missing, or `CHATS_KEY` is not the exact line from step 3. On Vercel: was it deployed again? |
+| Only Google and GitHub, no email and password | `GMAIL_USER` or `GMAIL_APP_PASSWORD` is missing |
 | "Something went wrong" on every login | The tables are missing (step 7), or Node is older than 24.7 |
-| No email arrives | Look in spam. Then make a new app password |
+| No code arrives | Look in spam. Then make a new app password |
 | Google opens and shows an error | The redirect address (step 5), or your email is not a test user yet |
 
-To switch login off again, delete `DATABASE_URL` on Vercel and deploy again. The saved chats stay in the database.
+Without these keys nobody can use the app (the login says it is not switched on). The saved chats stay in the database.
 
 ## Known limits
 
 Things that are true, and that we chose not to close.
 
-- **Someone can find out whether an email has an account.** Sign up with it and a made-up password, then log in with that
-  password: a new email answers "Open the link in your email first.", an existing one "That email and password don't
-  match." The owner does get an email about the sign-up. Closing this would remove the helpful "Open the link in your
-  email first."
+- **Anyone can find out whether an email has an account.** Sign up, forgot password and "Send a new code" answer plainly
+  ("This email already has an account", "This email isn't registered"), because the owner asked for it. The per-visitor and
+  per-email limits are the only protection.
+- **A wrong code, a used-up code, and a right code with the wrong password all say "That code isn't right."** The screen
+  cannot tell them apart, by design.
 - **If the database is down, Log out says it worked** and removes the cookies, but the session row stays valid for up to
   7 days. Someone who kept a copy of the cookie could use it when the database is back.
-- **A stranger can replace an unconfirmed account over and over** (5 sign-ups in 10 minutes from one address), so
-  that person's confirmation link dies. Nobody has lost anything: the account was never confirmed.
-- **Emails about one address are limited** (3 in an hour from one address, 10 from everywhere). A person who signs up,
-  asks for the link twice and signs up again within the hour may have to wait.
-- **A stranger with several addresses can still use up the 10 emails an hour for one email.** That person can use Google, or wait an hour.
+- **A stranger can replace an unconfirmed account over and over** (10 sign-ups in 10 minutes from one address), so
+  that person's code dies. Nobody has lost anything: the account was never confirmed.
+- **Codes for one email are limited** (5 in 30 minutes from one address, 15 from everywhere). A person who asks for many
+  new codes has to wait. A stranger with several addresses can use up the 15 for someone else's email for 30 minutes.
+- **A reset also confirms an unconfirmed account.** This is safe, because only the owner of the inbox has the code.
 - **Someone who signed up with a password cannot use Google for that same account.** The login ends with
   `account_not_linked`. They log in with their password, or use Forgot password.
+- **In development, after you change `src/accounts/auth.ts`,** the pages and the API routes may each build their own copy for a
+  moment. They share one database pool, and the old one closes after a minute.
+
+## Tests
+
+- `npx vitest run`: unit tests. `tests/unit/accounts/auth-flow.test.ts` needs `TEST_DATABASE_URL` (a throwaway database with the tables) and skips itself without it.
+- `npx playwright test`: the browser tests. They need a server with login switched on and WITHOUT Gmail (the codes are printed in its terminal), and
+  `MAIL_LOG` set to the file with that output. Without `MAIL_LOG` they skip themselves, so no mail is ever sent to the made-up addresses.
+  `account.spec.ts` is the one test for the whole way: sign up, a wrong and a right code, the app, a review, a reply, reload, log out,
+  forgot password (unknown and real email), a new password, delete account. The other tests log in with one account made through the API,
+  and fake `/api/chats` and `/api/review`.

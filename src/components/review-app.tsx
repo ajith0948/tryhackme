@@ -1,8 +1,7 @@
 "use client";
 
-import { RotateCcw, Sparkles, TriangleAlert } from "lucide-react";
+import { RotateCcw, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type Dispatch } from "react";
-import { EmptyResults } from "@/components/empty-results";
 import { LoadingView } from "@/components/loading-view";
 import { PasteBox } from "@/components/paste-box";
 import { ResultView } from "@/components/result-view";
@@ -32,7 +31,7 @@ function isDone(chat: Chat): chat is DoneChat {
   return chat.status === "done" && chat.result !== null && chat.draft !== null;
 }
 
-/** The workspace page for one chat: a heading, then two cards side by side (one column on a phone). */
+/** The page for one chat: one column, the client's message first, then our reply. */
 export function ReviewApp({ chat, dispatch, send, focusPaste, visible = true, loggedIn = false }: ReviewAppProps) {
   const { id } = chat;
   // After "Start again" the cursor goes back into the box. On the first visit it must not, or phones open the keyboard.
@@ -64,30 +63,11 @@ export function ReviewApp({ chat, dispatch, send, focusPaste, visible = true, lo
 
   return (
     <>
-      <div className="mb-8 flex animate-fade-up flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="flex items-center gap-2 text-sm font-bold tracking-[0.14em] text-[#5d7299]">
-            <span aria-hidden="true" className="size-2 rounded-full bg-brand" />
-            YOUR WORKSPACE
-          </p>
-          <h1 className="mt-3 text-[clamp(1.9rem,3.2vw,2.6rem)] leading-[1.15] font-bold tracking-[-0.045em] text-ink">
-            A little clarity goes a long way<span className="text-brand">.</span>
-          </h1>
-          <p className="mt-2 max-w-xl text-base text-muted-foreground">
-            Paste their message. See what is confirmed, what is unclear, and what to ask before you start.
-          </p>
-        </div>
-        <span className="hidden items-center gap-2 px-1 py-2 text-sm font-medium text-muted-foreground lg:flex">
-          <Sparkles aria-hidden="true" className="size-4 text-brand" />
-          A clearer way to start
-        </span>
-      </div>
-
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)]">
+      <div className="flex flex-col gap-6">
         {chat.status === "failed" && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 lg:col-span-2"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3"
           >
             <p className="flex min-w-0 items-start gap-2 break-words text-ink">
               <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-destructive" />
@@ -113,7 +93,6 @@ export function ReviewApp({ chat, dispatch, send, focusPaste, visible = true, lo
               autoFocus={(focusPaste || startedAgain) && chat.status === "editing"}
               saved={loggedIn}
             />
-            <EmptyResults />
           </>
         )}
         {chat.status === "working" && <LoadingView text={chat.text} />}
@@ -133,10 +112,6 @@ export function ReviewApp({ chat, dispatch, send, focusPaste, visible = true, lo
         )}
       </div>
 
-      <p className="mt-8 flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm text-[#5d6c82]">
-        <span>Clearer conversations. Better projects.</span>
-        <span>Made with care for the work you do</span>
-      </p>
     </>
   );
 }

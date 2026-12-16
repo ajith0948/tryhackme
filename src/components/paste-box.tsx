@@ -1,8 +1,7 @@
 "use client";
 
-import { ArrowRight, MessageSquareText, ShieldCheck, WandSparkles } from "lucide-react";
+import { ArrowUp, ShieldCheck } from "lucide-react";
 import type { KeyboardEvent } from "react";
-import { Panel } from "@/components/panel";
 import { MAX_CHARS } from "@/contract";
 import { SAMPLES } from "@/contract/samples";
 import { quickScan } from "@/plug/client";
@@ -14,14 +13,12 @@ interface PasteBoxProps {
   onReview(): void;
   /** Put the cursor in the box when it appears. */
   autoFocus?: boolean;
-  /** Logged in: chats are stored, so the privacy note must say so. */
+  /** Logged in: chats are stored, so the privacy note says so. */
   saved?: boolean;
 }
 
-const STEPS = ["Paste the message", "Check the points", "Send questions"];
-
-/** The left card before a review: the message box, instant warnings, samples and the privacy note. */
-export function PasteBox({ text, onChange, onReview, autoFocus = false, saved = false }: PasteBoxProps) {
+/** The New chat page: a heading, one composer box with the Review button inside, then the instant warnings and samples. */
+export function PasteBox({ text, onChange, onReview, autoFocus = false, saved = true }: PasteBoxProps) {
   const scan = quickScan(text);
   const empty = text.trim() === "";
   const tooLong = text.length > MAX_CHARS;
@@ -36,22 +33,18 @@ export function PasteBox({ text, onChange, onReview, autoFocus = false, saved = 
   }
 
   return (
-    <Panel
-      id="message-title"
-      icon={MessageSquareText}
-      tone="blue"
-      title="Your client's message"
-      subtitle="Start with what they shared with you."
-      step="01 / INPUT"
-      className="lg:sticky lg:top-6 lg:self-start"
-    >
-      <div className="space-y-4 px-5 py-6 sm:px-6">
-        <label htmlFor="client-message" className="block text-sm font-bold tracking-[0.1em] text-[#5d6c82]">
-          MESSAGE OR CHAT
+    <div className="flex min-h-[70vh] flex-col justify-center gap-6 animate-fade-up">
+      <div className="text-center">
+        <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">What did your client say?</h1>
+        <p className="mt-2 text-base text-muted-foreground">Paste their message. We mark what is clear and what is vague.</p>
+      </div>
+
+      <div className="rounded-3xl border bg-card shadow-panel transition-shadow focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15">
+        <label htmlFor="client-message" className="sr-only">
+          Your client&apos;s message
         </label>
         <textarea
           id="client-message"
-          aria-labelledby="message-title"
           autoFocus={autoFocus}
           value={text}
           onChange={(event) => onChange(event.target.value)}
@@ -59,90 +52,74 @@ export function PasteBox({ text, onChange, onReview, autoFocus = false, saved = 
           placeholder="Paste your client's message here"
           aria-describedby="paste-notes"
           aria-invalid={tooLong || undefined}
-          className={cn(
-            "block max-h-96 min-h-52 w-full resize-y rounded-xl border bg-[#fcfdff] p-4 text-base leading-7 text-[#3d4a5e] transition-shadow outline-none placeholder:text-[#627187]",
-            "focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/15",
-            tooLong && "border-destructive",
-          )}
+          rows={3}
+          className="block max-h-96 min-h-28 w-full resize-y rounded-t-3xl bg-transparent px-5 pt-5 pb-2 text-base leading-7 text-ink outline-none placeholder:text-[#627187]"
         />
-
-        <div className="flex items-start justify-between gap-3 text-sm">
-          <div id="paste-notes" aria-live="polite" className="min-w-0 space-y-1.5 break-words">
-            {vagueWords.length > 0 && (
-              <p className="flex flex-wrap items-center gap-1.5 text-unclear">
-                <span>Vague words:</span>
-                {vagueWords.map((word, index) => (
-                  <span key={word} className="animate-pop rounded-full bg-unclear-bg px-2.5 py-0.5 font-semibold">
-                    {word}
-                    {index < vagueWords.length - 1 && <span className="sr-only">,</span>}
-                  </span>
-                ))}
-              </p>
-            )}
-            {scan.looksLikeThread && (
-              <p className="text-unclear">
-                This looks like a chat. For now, paste only the client&apos;s messages, so your own words are never
-                mistaken for theirs.
-              </p>
-            )}
-            {!empty && !scan.looksLikeThread && !scan.looksLikeProject && (
-              <p className="text-unclear">This doesn&apos;t look like a project request. Try a sample?</p>
-            )}
-            {tooLong && <p className="text-destructive">Trim this to the request itself.</p>}
-          </div>
-          <p className={cn("shrink-0 tabular-nums", tooLong ? "text-destructive" : "text-muted-foreground")}>
+        <div className="flex items-center justify-between gap-3 px-4 pb-3">
+          <p className={cn("text-sm tabular-nums", tooLong ? "text-destructive" : "text-muted-foreground")}>
             {text.length.toLocaleString("en-US")}/{MAX_CHARS.toLocaleString("en-US")}
           </p>
+          <button
+            type="button"
+            onClick={onReview}
+            disabled={!canReview}
+            className="grid size-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_16px_rgb(47_107_223/0.28)] outline-none transition-all hover:brightness-110 focus-visible:ring-4 focus-visible:ring-brand/30 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+          >
+            <ArrowUp aria-hidden="true" className="size-5" />
+            <span className="sr-only">Review</span>
+          </button>
         </div>
-
-        <button
-          type="button"
-          onClick={onReview}
-          disabled={!canReview}
-          className="group flex min-h-12 w-full items-center gap-2.5 rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground shadow-[0_6px_16px_rgb(47_107_223/0.28)] outline-none transition-all hover:-translate-y-0.5 hover:shadow-[0_10px_22px_rgb(47_107_223/0.34)] focus-visible:ring-4 focus-visible:ring-brand/30 active:translate-y-0 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
-        >
-          <WandSparkles aria-hidden="true" className="size-5" />
-          Review
-          <ArrowRight aria-hidden="true" className="ml-auto size-5 transition-transform group-hover:translate-x-1" />
-        </button>
-
-        <div className="space-y-2 border-t pt-5">
-          <p className="text-sm font-medium text-ink">No message handy? Try a sample:</p>
-          <div className="flex flex-wrap gap-2">
-            {SAMPLES.map((sample) => (
-              <button
-                key={sample.id}
-                type="button"
-                onClick={() => onChange(sample.text)}
-                className="min-h-11 rounded-full border bg-card px-4 py-2 text-left text-sm font-medium text-primary outline-none transition-all hover:-translate-y-0.5 hover:border-brand/40 hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {sample.name}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex gap-3 rounded-xl bg-brand-soft/60 p-4 text-sm leading-relaxed text-muted-foreground">
-          <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand" />
-          <p>
-            {saved
-              ? "Don't paste passwords or payment details. We hide email addresses, Indian mobile numbers and phone numbers that start with +. Your chats are saved to your account, encrypted. "
-              : "Don't paste passwords or payment details. We hide email addresses, Indian mobile numbers and phone numbers that start with +. We store your text only if you log in. "}
-            Your text goes to Google&apos;s Gemini AI (free plan), which may use it to improve its products.
-          </p>
-        </div>
-
-        <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-          {STEPS.map((step, index) => (
-            <li key={step} className="flex items-center gap-2">
-              {index > 0 && <span aria-hidden="true" className="hidden sm:inline">→</span>}
-              <span>
-                <span className="font-bold text-ink">{index + 1}</span> {step}
-              </span>
-            </li>
-          ))}
-        </ol>
       </div>
-    </Panel>
+
+      <div id="paste-notes" aria-live="polite" className="min-w-0 space-y-1.5 text-sm break-words">
+        {vagueWords.length > 0 && (
+          <p className="flex flex-wrap items-center gap-1.5 text-unclear">
+            <span>Vague words:</span>
+            {vagueWords.map((word, index) => (
+              <span key={word} className="animate-pop rounded-full bg-unclear-bg px-2.5 py-0.5 font-semibold">
+                {word}
+                {index < vagueWords.length - 1 && <span className="sr-only">,</span>}
+              </span>
+            ))}
+          </p>
+        )}
+        {scan.looksLikeThread && (
+          <p className="text-unclear">
+            This looks like a chat. For now, paste only the client&apos;s messages, so your own words are never mistaken for
+            theirs.
+          </p>
+        )}
+        {!empty && !scan.looksLikeThread && !scan.looksLikeProject && (
+          <p className="text-unclear">This does not look like a project request. Try a sample?</p>
+        )}
+        {tooLong && <p className="text-destructive">Trim this to the request itself.</p>}
+      </div>
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-ink">No message handy? Try a sample:</p>
+        <div className="flex flex-wrap gap-2">
+          {SAMPLES.map((sample) => (
+            <button
+              key={sample.id}
+              type="button"
+              onClick={() => onChange(sample.text)}
+              className="min-h-11 rounded-full border bg-card px-4 py-2 text-left text-sm font-medium text-primary outline-none transition-colors hover:border-brand/40 hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {sample.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <p className="flex gap-2.5 text-xs leading-relaxed text-muted-foreground">
+        <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
+        <span>
+          {saved
+            ? "Don't paste passwords or payment details. We hide email addresses, Indian mobile numbers and phone numbers that start with +. Your chats are saved to your account, encrypted. "
+            : "Don't paste passwords or payment details. We hide email addresses, Indian mobile numbers and phone numbers that start with +. "}
+          Your text goes to Google&apos;s Gemini AI (free plan), which may use it to improve its products.
+        </span>
+      </p>
+    </div>
   );
 }

@@ -1,11 +1,11 @@
 import { ShieldCheck } from "lucide-react";
 
-/** Section 7: the privacy promises. Words from docs/ABOUT-PAGE.md. */
+/** The privacy promises, shown on the landing page. */
 const HEADING = "Your words stay yours";
 const POINTS = [
   "The AI only suggests points. Our own code checks every one against the client's message, word for word, and throws out anything the client did not say.",
   "Email addresses, Indian mobile numbers and phone numbers that start with + are hidden before the message goes to the AI.",
-  "If you don't log in, we don't store what you paste. If you log in, your chats are saved to your account, encrypted, and you can delete them any time.",
+  "Only people who log in can use BriefReady. Your chats are saved to your account, encrypted, and you can delete them any time.",
   "The message goes to Google Gemini to be read. We use Google's free plan, so Google may keep it and use it to improve its products. Leave out anything secret.",
 ];
 

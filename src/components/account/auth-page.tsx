@@ -1,0 +1,44 @@
+import Link from "next/link";
+import { CircleCheck } from "lucide-react";
+import { Brand } from "@/components/brand";
+import type { LoginMethods } from "@/lib/account-types";
+import { LoginCard } from "./login-card";
+
+const TICKS = [
+  "See what is Confirmed, Unclear and Missing, with the client's own words.",
+  "Get the questions to send your client, ready to copy.",
+  "Keep every chat saved to your account, encrypted.",
+];
+
+/** The login and sign-up page: the brand, a soft blue panel on laptops, and the login card. */
+export function AuthPage({ methods, initialView }: { methods: LoginMethods; initialView: "login" | "signup" }) {
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="px-4 py-5 sm:px-8">
+        <Link href="/" className="inline-flex rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Brand />
+        </Link>
+      </header>
+
+      <main className="mx-auto grid w-full max-w-5xl flex-1 items-center gap-10 px-4 pb-12 sm:px-8 lg:grid-cols-2 lg:gap-14">
+        <aside aria-label="About BriefReady" className="hidden rounded-3xl bg-brand-soft p-10 lg:block">
+          <p className="text-3xl leading-tight font-bold tracking-[-0.03em] text-ink">
+            Turn vague requests into clear briefs<span className="text-brand">.</span>
+          </p>
+          <ul className="mt-8 space-y-4">
+            {TICKS.map((tick) => (
+              <li key={tick} className="flex gap-3 text-base leading-relaxed text-ink">
+                <CircleCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+                <span>{tick}</span>
+              </li>
+            ))}
+          </ul>
+        </aside>
+
+        <div className="mx-auto w-full max-w-md">
+          <LoginCard methods={methods} initialView={initialView} />
+        </div>
+      </main>
+    </div>
+  );
+}

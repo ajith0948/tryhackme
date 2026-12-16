@@ -1,4 +1,4 @@
-/** Section 2: one real message, shown the way the product sorts it. Words from docs/ABOUT-PAGE.md. */
+/** One real message, shown the way the product sorts it. Used in the landing page hero. */
 const HEADING = "One message, made clear";
 const WROTE_LABEL = "What the client wrote";
 const SAMPLE = "Build a modern website quickly";

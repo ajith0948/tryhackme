@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { EXPECTED_BAKERY, EXPECTED_VAGUE } from "../../src/contract/expected";
 import { SAMPLES } from "../../src/contract/samples";
 import type { ReviewResult } from "../../src/contract";
@@ -12,7 +12,7 @@ async function answerWith(page: Page, result: ReviewResult) {
 
 async function reviewBakery(page: Page) {
   await answerWith(page, EXPECTED_BAKERY);
-  await page.goto("/");
+  await page.goto("/app");
   await page.getByRole("button", { name: "Bakery chat message" }).click();
   await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(page.getByRole("tab", { name: "Review", exact: true })).toBeVisible();
@@ -20,41 +20,9 @@ async function reviewBakery(page: Page) {
 
 const overflowPx = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
-/** The main menu: the sidebar on a laptop, the row under the logo on a phone. Only one is visible at a time. */
-const menu = (page: Page) => page.getByRole("navigation", { name: "Main" });
-
-test("the app shows one visible h1 and exactly one visible Main menu", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("A little clarity goes a long way.");
-  await expect(menu(page)).toHaveCount(1);
-  await expect(page.locator('nav[aria-label="Main"]')).toHaveCount(2);
-});
-
-test("the menu switches between the three pages and the typed message is still there", async ({ page }) => {
-  await page.goto("/");
-  const box = page.getByRole("textbox", { name: "Your client's message" });
-  await box.fill("Hi, I need a website for my shop. Make it modern.");
-
-  await menu(page).getByRole("button", { name: "How it works" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(box).toBeHidden();
-  await expect(menu(page).getByRole("button", { name: "How it works" })).toHaveAttribute("aria-current", "page");
-
-  await menu(page).getByRole("button", { name: /^About/ }).click();
-  await expect(box).toBeHidden();
-  await expect(menu(page).getByRole("button", { name: /^About/ })).toHaveAttribute("aria-current", "page");
-  expect(await overflowPx(page)).toBeLessThanOrEqual(0);
-
-  await menu(page).getByRole("button", { name: /^(Review a message|Workspace)$/ }).click();
-  await expect(box).toBeVisible();
-  await expect(box).toHaveValue("Hi, I need a website for my shop. Make it modern.");
-  await expect(menu(page).getByRole("button", { name: /^(Review a message|Workspace)$/ })).toHaveAttribute("aria-current", "page");
-});
-
 test("a sample fills the box, Review is clickable, and the results show a message card and a results card", async ({ page }) => {
   await answerWith(page, EXPECTED_BAKERY);
-  await page.goto("/");
+  await page.goto("/app");
   const review = page.getByRole("button", { name: "Review", exact: true });
   await expect(review).toBeDisabled();
 
@@ -71,11 +39,10 @@ test("a sample fills the box, Review is clickable, and the results show a messag
   await expect(results.getByRole("tab", { name: "Review", exact: true })).toBeVisible();
   await expect(results.getByRole("region", { name: "Confirmed" })).toBeVisible();
 
-  // On a wide screen the two cards sit side by side; on a phone the message comes first.
+  // One column on every screen: the client's message comes first, our review under it.
   const a = await message.boundingBox();
   const b = await results.boundingBox();
-  if ((page.viewportSize()?.width ?? 0) >= 1024) expect(b!.x).toBeGreaterThan(a!.x + a!.width - 1);
-  else expect(b!.y).toBeGreaterThan(a!.y);
+  expect(b!.y).toBeGreaterThan(a!.y);
 });
 
 test("the whole journey: paste, review, edit, copy", async ({ page }) => {
@@ -112,7 +79,7 @@ test("the first review says what to do next, and the reply box waits behind one 
   await reviewBakery(page);
   const verdict = page.getByRole("region", { name: "Not ready yet" });
   await expect(verdict).toContainText(
-    "Ask these 7 questions first. When the client answers, paste their reply under their message.",
+    "Ask these 7 questions first. When the client answers, paste their reply below.",
   );
   // The first 3 questions, then how many more.
   await expect(verdict.getByRole("heading", { name: "Still to ask", exact: true })).toBeVisible();
@@ -120,11 +87,9 @@ test("the first review says what to do next, and the reply box waits behind one 
   await expect(verdict.getByText("and 4 more", { exact: true })).toBeVisible();
   await expect(verdict.getByText("Answered in the reply")).toHaveCount(0);
 
-  await expect(page.getByRole("textbox", { name: "Client replied?" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Client replied? Add their reply", exact: true }).click();
+  // The reply bar is always at the bottom of the review.
   const reply = page.getByRole("textbox", { name: "Client replied?" });
-  await expect(reply).toBeFocused();
-  await expect(page.getByText("Tip: answers in full sentences work best.")).toBeVisible();
+  await expect(reply).toBeVisible();
 
   // Too short to be an answer: said plainly, and Update review stays off.
   await reply.fill("ok thanks");
@@ -137,7 +102,7 @@ test("the first review says what to do next, and the reply box waits behind one 
 
 test("the review fails: the text is still there and Try again works", async ({ page }) => {
   await page.route("**/api/review", (route) => route.fulfill({ status: 500, body: "oops" }));
-  await page.goto("/");
+  await page.goto("/app");
   await page.getByRole("button", { name: "Bakery chat message" }).click();
   await page.getByRole("button", { name: "Review", exact: true }).click();
 
@@ -154,7 +119,7 @@ test("a message from the server is shown word for word", async ({ page }) => {
   await page.route("**/api/review", (route) =>
     route.fulfill({ status: 429, json: { error: { code: "rate_limited", message: "That's a lot of reviews. Please wait a minute." } } }),
   );
-  await page.goto("/");
+  await page.goto("/app");
   await page.getByRole("button", { name: "Five vague words" }).click();
   await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "That's a lot of reviews. Please wait a minute." })).toBeVisible();
@@ -174,7 +139,7 @@ test("copying is blocked: the text appears in a box to copy by hand", async ({ p
 test("nothing is wider than a 360 pixel phone, before and after a review", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await answerWith(page, EXPECTED_BAKERY);
-  await page.goto("/");
+  await page.goto("/app");
   expect(await overflowPx(page)).toBeLessThanOrEqual(0);
 
   await page.getByRole("button", { name: "Tuition centre email" }).click();
@@ -192,10 +157,10 @@ test("nothing is wider than a 360 pixel phone, before and after a review", async
 
 test("keyboard only: reach Review, start it, change tabs", async ({ page }) => {
   await answerWith(page, EXPECTED_VAGUE);
-  await page.goto("/");
+  await page.goto("/app");
 
-  // The menu comes first in the page, so Tab past it to reach the message box.
-  for (let i = 0; i < 10; i++) {
+  // The sidebar comes first in the page, so Tab past it to reach the message box.
+  for (let i = 0; i < 25; i++) {
     if ((await page.evaluate(() => document.activeElement?.tagName)) === "TEXTAREA") break;
     await page.keyboard.press("Tab");
   }
@@ -241,7 +206,7 @@ test("Start again asks first, but only after something was edited", async ({ pag
 
 test("the quick check shows its banner and a Try again button", async ({ page }) => {
   await answerWith(page, { ...EXPECTED_VAGUE, mode: "quick", notice: "The AI was unavailable, so this is the quick check.", receipt: null });
-  await page.goto("/");
+  await page.goto("/app");
   await page.getByRole("button", { name: "Five vague words" }).click();
   await page.getByRole("button", { name: "Review", exact: true }).click();
 

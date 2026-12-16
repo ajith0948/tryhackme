@@ -35,7 +35,7 @@ A judge must finish this without help, on a laptop or a phone.
 ## The list that must work by Saturday 6 PM
 
 - [ ] Paste a request, or click a sample
-- [ ] See the original message beside the review, with highlights
+- [ ] See the original message with the review, with highlights
 - [ ] See points labelled Confirmed, Unclear or Missing, with quotes
 - [ ] See "modern", "simple", "ASAP" and "quickly" flagged, each with a reason
 - [ ] See the verification receipt, with any rejected AI point crossed out
@@ -45,8 +45,7 @@ A judge must finish this without help, on a laptop or a phone.
 - [ ] Copy the brief, the checklist and the questions
 - [ ] If the AI is down, the quick check still gives a result
 
-**Added on 15 December:** login and saved chats, with a database for them. Login is optional and a review never needs
-it. See [ACCOUNTS.md](ACCOUNTS.md).
+**Added on 15 December:** login and saved chats, with a database for them. Since 16 December only logged-in people can use the app, and a visitor sees a landing page. See [ACCOUNTS.md](ACCOUNTS.md).
 
 **Not now:** file uploads, dark mode, and the three Round 3 improvements (proof chain, only the client confirms,
 questions in the client's language).

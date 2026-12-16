@@ -1,9 +1,9 @@
 /**
- * The four emails and the way they leave. Plain text plus a simple HTML copy.
+ * The three emails and the way they leave. Plain text plus a simple HTML copy.
  *
  * With Gmail set, they go out through nodemailer. On a laptop without Gmail, the email is printed in the terminal
- * so the link can be tried. In production without Gmail nothing is sent and nothing is printed: the links in an email
- * are keys to an account and must not end up in a log.
+ * so the code can be tried. In production without Gmail nothing is sent and nothing is printed: a code in an email
+ * is a key to an account and must not end up in a log.
  */
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
@@ -35,59 +35,38 @@ function greeting(person: Person): { text: string; html: string } {
   return { text: name ? `Hi ${name},` : "Hi,", html: name ? `Hi ${escapeHtml(name)},` : "Hi," };
 }
 
-function layout(person: Person, lines: string[], button?: { label: string; url: string }): Pick<Mail, "text" | "html"> {
+function layout(person: Person, lines: string[], code?: string): Pick<Mail, "text" | "html"> {
   const hi = greeting(person);
-  const text = [hi.text, "", ...lines, ...(button ? ["", `${button.label}: ${button.url}`] : []), "", "BriefReady"].join("\n");
-  const paragraphs = lines.map((line) => `<p style="margin:0 0 12px">${escapeHtml(line)}</p>`).join("");
-  const link = button
-    ? `<p style="margin:16px 0"><a href="${escapeHtml(button.url)}" style="background:#2d69df;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block">${escapeHtml(button.label)}</a></p>` +
-      `<p style="margin:0 0 12px;color:#555555;font-size:13px">If the button does not work, copy this address into your browser:<br>${escapeHtml(button.url)}</p>`
-    : "";
+  const text = [hi.text, "", ...(code ? [lines[0], "", code, "", ...lines.slice(1)] : lines), "", "BriefReady"].join("\n");
+  const paragraph = (line: string) => `<p style="margin:0 0 12px">${escapeHtml(line)}</p>`;
+  const body = code
+    ? paragraph(lines[0]) +
+      `<p style="margin:16px 0;font-size:32px;font-weight:bold;letter-spacing:8px;font-family:Consolas,Menlo,monospace">${escapeHtml(code)}</p>` +
+      lines.slice(1).map(paragraph).join("")
+    : lines.map(paragraph).join("");
   const html =
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1a1a1a;max-width:520px">` +
-    `<p style="margin:0 0 12px">${hi.html}</p>${paragraphs}${link}<p style="margin:16px 0 0;color:#555555">BriefReady</p></div>`;
+    `<p style="margin:0 0 12px">${hi.html}</p>${body}<p style="margin:16px 0 0;color:#555555">BriefReady</p></div>`;
   return { text, html };
 }
 
-export function verificationMail(person: Person, url: string): Mail {
+const IGNORE = "If you didn't ask for this, ignore this email. Never share this code.";
+
+/** Sent after sign up, or when someone logs in before confirming the email. */
+export function confirmCodeMail(person: Person, code: string): Mail {
   return {
     to: person.email,
-    subject: "Confirm your email for BriefReady",
-    ...layout(
-      person,
-      [
-        "Someone used this email to sign up for BriefReady. Open the link to finish signing up. It works for 1 hour.",
-        "If it was not you, ignore this email. Nothing happens until the link is opened.",
-      ],
-      { label: "Confirm my email", url },
-    ),
+    subject: `${code} is your BriefReady code`,
+    ...layout(person, ["Use this code to confirm your email for BriefReady. It works for 10 minutes.", IGNORE], code),
   };
 }
 
-export function resetMail(person: Person, url: string): Mail {
+/** Sent when someone asks to set a new password. */
+export function resetCodeMail(person: Person, code: string): Mail {
   return {
     to: person.email,
-    subject: "Set a new BriefReady password",
-    ...layout(
-      person,
-      [
-        "Someone asked to set a new password for your BriefReady account. Open the link to choose one. It works for 30 minutes, and only once.",
-        "If it was not you, ignore this email. Your password stays the same.",
-      ],
-      { label: "Set a new password", url },
-    ),
-  };
-}
-
-/** Sent to the owner when someone else tries to sign up with their email. */
-export function triedToSignUpMail(person: Person): Mail {
-  return {
-    to: person.email,
-    subject: "Someone tried to sign up with your email",
-    ...layout(person, [
-      "Someone tried to sign up for BriefReady with your email. No new account was made.",
-      "If it was you, log in instead. If you forgot your password, use Forgot password on the Log in card. If it was not you, ignore this email.",
-    ]),
+    subject: `${code} is your BriefReady password code`,
+    ...layout(person, ["Use this code to set a new password for BriefReady. It works for 10 minutes.", IGNORE], code),
   };
 }
 
@@ -97,7 +76,7 @@ export function passwordChangedMail(person: Person): Mail {
     subject: "Your BriefReady password was changed",
     ...layout(person, [
       "The password of your BriefReady account was just changed. You were logged out on every device.",
-      "If it was not you, use Forgot password on the Log in card to set a new one now.",
+      "If it was not you, use Forgot password on the Log in page to set a new one now.",
     ]),
   };
 }
@@ -126,7 +105,7 @@ function mailer(user: string, password: string): Transporter {
 }
 
 /** Never throws: it runs after the answer was sent, and a failed email must not become an error page. */
-export async function sendEmail(mail: Mail): Promise<void> {
+export async function sendEmail(mail: Mail, kind = "mail"): Promise<void> {
   const keys = gmail();
   if (!keys) {
     if (isDevelopment()) {
@@ -137,11 +116,13 @@ export async function sendEmail(mail: Mail): Promise<void> {
     return;
   }
   try {
-    await mailer(keys.user, keys.password).sendMail({ from: `BriefReady <${keys.user}>`, ...mail });
+    const sent = await mailer(keys.user, keys.password).sendMail({ from: `BriefReady <${keys.user}>`, ...mail });
+    // Counts only, never the address.
+    console.info(`[email] ${kind}: accepted ${sent.accepted?.length ?? 0}, rejected ${sent.rejected?.length ?? 0}`);
   } catch (error) {
     // Only the short error code: the message can hold the address.
     const code = (error as { code?: unknown })?.code;
-    console.error(`[email] Could not send an email${typeof code === "string" ? ` (${code})` : ""}.`);
+    console.error(`[email] ${kind}: failed${typeof code === "string" ? ` (${code})` : ""}`);
   }
 }
 

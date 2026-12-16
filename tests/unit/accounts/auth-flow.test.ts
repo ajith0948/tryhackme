@@ -30,12 +30,22 @@ describe.skipIf(!databaseUrl)("login flow with Postgres", () => {
     const headers: Record<string, string> = { origin: BASE, "x-forwarded-for": `198.51.100.${ip++ % 250}` };
     if (body) headers["content-type"] = "application/json";
     if (cookie) headers.cookie = cookie;
-    return handler(new Request(`${BASE}/api/auth/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, redirect: "manual" }));
+    const response = await handler(
+      new Request(`${BASE}/api/auth/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, redirect: "manual" }),
+    );
+    // The plugin sends its emails in the background, after the answer. Let them arrive before the test looks.
+    await new Promise((done) => setTimeout(done, 50));
+    return response;
   }
   const cookieOf = (response: Response) =>
     response.headers.getSetCookie().map((line) => line.split(";")[0]).filter((pair) => !pair.endsWith("=")).join("; ");
-  const mailTo = (subject: string) => sent.filter((mail) => mail.to === email && mail.subject.includes(subject)).at(-1);
-  const linkIn = (text: string) => new URL(/(https?:\/\/\S+)/.exec(text)![1]);
+  /** The newest six-digit code mailed to this address, from the subject. */
+  const codeFor = (to: string, kind: "confirm" | "reset") =>
+    sent
+      .filter((mail) => mail.to === to && mail.subject.includes(kind === "confirm" ? "is your BriefReady code" : "is your BriefReady password code"))
+      .map((mail) => /^(\d{6}) /.exec(mail.subject)?.[1])
+      .at(-1);
+  const wrongCode = (code?: string) => (code === "000000" ? "111111" : "000000");
   const asRequest = (cookie: string) => new Request(`${BASE}/api/chats`, { headers: { cookie } });
 
   beforeAll(async () => {
@@ -62,24 +72,21 @@ describe.skipIf(!databaseUrl)("login flow with Postgres", () => {
     vi.unstubAllEnvs();
   });
 
-  test("sign up, verify, log out, log in, wrong password", async () => {
-    let response = await send("POST", "sign-up/email", { name: "Flow", email, password: PASSWORD, callbackURL: "/auth/done?from=email" });
+  test("sign up, confirm by code, log out, log in, wrong password", async () => {
+    let response = await send("POST", "sign-up/email", { name: "Flow", email, password: PASSWORD });
     expect(response.status).toBe(200);
-    const verification = mailTo("Confirm your email");
-    expect(verification).toBeDefined();
+    const code = codeFor(email, "confirm");
+    expect(code).toBeDefined();
 
+    // Right password but not confirmed: refused, and a new code is mailed.
     response = await send("POST", "sign-in/email", { email, password: PASSWORD });
     expect(response.status).toBe(403);
+    const fresh = codeFor(email, "confirm");
 
-    const link = linkIn(verification!.text);
-    response = await send("GET", link.pathname.replace("/api/auth/", "") + link.search);
-    expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe("/auth/done?from=email");
-    // The link only confirms the email. Nobody is logged in by it.
-    expect(cookieOf(response)).toBe("");
-    expect(response.headers.getSetCookie()).toEqual([]);
-
-    response = await send("POST", "sign-in/email", { email, password: PASSWORD });
+    expect((await send("POST", "email-otp/verify-email", { email, otp: wrongCode(fresh), password: PASSWORD })).status).toBe(400);
+    // The right code with some other password does nothing.
+    expect((await send("POST", "email-otp/verify-email", { email, otp: fresh, password: "not the password 1" })).status).toBe(400);
+    response = await send("POST", "email-otp/verify-email", { email, otp: fresh, password: PASSWORD });
     expect(response.status).toBe(200);
     const cookie = cookieOf(response);
     const user = await sessionUser(asRequest(cookie));
@@ -96,62 +103,52 @@ describe.skipIf(!databaseUrl)("login flow with Postgres", () => {
     expect((await sessionUser(asRequest(cookieOf(response))))?.id).toBe(user?.id);
   });
 
-  test("forgot password, reset once, old password and old sessions are dead", async () => {
+  test("an email that is confirmed cannot be signed up again", async () => {
+    const response = await send("POST", "sign-up/email", { name: "Someone else", email, password: "another password 1" });
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe("EMAIL_TAKEN");
+    const rows = (await query('SELECT count(*)::int AS n FROM "user" WHERE email = $1', [email])) as { rows: { n: number }[] };
+    expect(rows.rows[0].n).toBe(1);
+  });
+
+  test("forgot password: an unknown email is said so, then a code resets the password once, old sessions end", async () => {
     const login = await send("POST", "sign-in/email", { email, password: PASSWORD });
     const oldCookie = cookieOf(login);
     expect(await sessionUser(asRequest(oldCookie))).not.toBeNull();
 
-    const before = sent.length;
-    const known = await send("POST", "request-password-reset", { email, redirectTo: "/reset-password" });
-    const unknown = await send("POST", "request-password-reset", { email: `nobody-${email}`, redirectTo: "/reset-password" });
-    expect(known.status).toBe(unknown.status);
-    expect(await known.json()).toEqual(await unknown.json());
-    expect(sent.slice(before).map((mail) => mail.to)).toEqual([email]);
+    const unknown = await send("POST", "email-otp/request-password-reset", { email: `nobody-${email}` });
+    expect(unknown.status).toBe(400);
+    expect((await unknown.json()).code).toBe("EMAIL_NOT_REGISTERED");
+    expect((await send("POST", "email-otp/request-password-reset", { email })).status).toBe(200);
+    const code = codeFor(email, "reset")!;
+    expect(code).toBeDefined();
 
-    const link = linkIn(mailTo("Set a new BriefReady password")!.text);
-    const arrived = await send("GET", link.pathname.replace("/api/auth/", "") + link.search);
-    const token = new URL(arrived.headers.get("location")!, BASE).searchParams.get("token")!;
-    expect(token).toBeTruthy();
-
-    expect((await send("POST", "reset-password", { token, newPassword: NEW_PASSWORD })).status).toBe(200);
-    expect(mailTo("password was changed")).toBeDefined();
-    expect((await send("POST", "reset-password", { token, newPassword: NEW_PASSWORD + "!" })).status).toBe(400);
+    expect((await send("POST", "email-otp/reset-password", { email, otp: wrongCode(code), password: NEW_PASSWORD })).status).toBe(400);
+    expect((await send("POST", "email-otp/reset-password", { email, otp: code, password: NEW_PASSWORD })).status).toBe(200);
+    expect(sent.some((mail) => mail.to === email && mail.subject.includes("password was changed"))).toBe(true);
+    // The code is used up.
+    expect((await send("POST", "email-otp/reset-password", { email, otp: code, password: NEW_PASSWORD + "!" })).status).toBe(400);
 
     expect((await send("POST", "sign-in/email", { email, password: PASSWORD })).status).toBe(401);
     expect((await send("POST", "sign-in/email", { email, password: NEW_PASSWORD })).status).toBe(200);
     expect(await sessionUser(asRequest(oldCookie))).toBeNull();
   });
 
-  test("a link that ends at another site is refused", async () => {
-    for (const callbackURL of ["/..//evil.example", "//evil.example", "https://evil.example"]) {
-      const response = await send("GET", `verify-email?token=bad&callbackURL=${encodeURIComponent(callbackURL)}`);
-      expect(response.status, callbackURL).toBe(403);
-      expect(response.headers.get("location")).toBeNull();
-    }
-  });
-
-  test("the newest sign-up for an unconfirmed email replaces the older one: the stranger's link and password are dead (takeover)", async () => {
+  test("the stranger's sign-up: the victim's code needs the password of the account it was made for", async () => {
     const target = `takeover-${email}`;
-    // A stranger signs up first, with the victim's email and the stranger's own password.
-    expect((await send("POST", "sign-up/email", { name: "Stranger", email: target, password: "stranger password 1", callbackURL: "/auth/done?from=email" })).status).toBe(200);
-    const strangerLink = linkIn(sent.filter((mail) => mail.to === target && mail.subject.includes("Confirm your email")).at(-1)!.text);
-    // The victim signs up for real.
-    expect((await send("POST", "sign-up/email", { name: "Victim", email: target, password: "victim password 1", callbackURL: "/auth/done?from=email" })).status).toBe(200);
-    expect(sent.filter((mail) => mail.to === target && mail.subject.includes("Confirm your email"))).toHaveLength(2);
+    // A stranger signs up first with the victim's email. Then the victim signs up for real, which replaces it.
+    expect((await send("POST", "sign-up/email", { name: "Stranger", email: target, password: "stranger password 1" })).status).toBe(200);
+    expect((await send("POST", "sign-up/email", { name: "Victim", email: target, password: "victim password 1" })).status).toBe(200);
     const rows = (await query('SELECT count(*)::int AS n FROM "user" WHERE email = $1', [target])) as { rows: { n: number }[] };
     expect(rows.rows[0].n).toBe(1);
-
-    // The stranger's link no longer works. It does not confirm anything and logs nobody in.
-    const old = await send("GET", strangerLink.pathname.replace("/api/auth/", "") + strangerLink.search);
-    expect(old.headers.get("location") ?? "").toContain("error=");
-    expect(old.headers.getSetCookie()).toEqual([]);
-
-    // The victim's own link confirms the email. The victim's password works and the stranger's does not.
-    const victimLink = linkIn(sent.filter((mail) => mail.to === target && mail.subject.includes("Confirm your email")).at(-1)!.text);
-    const confirmed = await send("GET", victimLink.pathname.replace("/api/auth/", "") + victimLink.search);
-    expect(confirmed.headers.get("location")).toBe("/auth/done?from=email");
-    expect((await send("POST", "sign-in/email", { email: target, password: "stranger password 1" })).status).toBe(401);
-    expect((await send("POST", "sign-in/email", { email: target, password: "victim password 1" })).status).toBe(200);
+    const code = codeFor(target, "confirm");
+    // Between the two sign-ups, the stranger signs up AGAIN: the victim's account is replaced by the stranger's.
+    expect((await send("POST", "sign-up/email", { name: "Stranger", email: target, password: "stranger password 1" })).status).toBe(200);
+    const strangers = codeFor(target, "confirm");
+    // The victim's old code and password do nothing.
+    expect(strangers).not.toBe(code);
+    expect((await send("POST", "email-otp/verify-email", { email: target, otp: strangers, password: "victim password 1" })).status).toBe(400);
+    expect((await send("POST", "sign-in/email", { email: target, password: "victim password 1" })).status).toBe(401);
     await query('DELETE FROM "user" WHERE email = $1', [target]);
   });
 
@@ -170,25 +167,15 @@ describe.skipIf(!databaseUrl)("login flow with Postgres", () => {
     expect(await count()).toBe(0);
   });
 
-  test("a reset token is not kept as it is, and an older reset link dies when a newer one is used", async () => {
-    const target = `reset-${email}`;
+  test("the code is not kept as it is, and the link and code routes we do not use are not there", async () => {
+    const target = `stored-${email}`;
     await send("POST", "sign-up/email", { name: "Rita", email: target, password: PASSWORD });
-    await query('UPDATE "user" SET "emailVerified" = true WHERE email = $1', [target]);
-    await send("POST", "request-password-reset", { email: target, redirectTo: "/reset-password" });
-    await send("POST", "request-password-reset", { email: target, redirectTo: "/reset-password" });
-    const links = sent.filter((mail) => mail.to === target && mail.subject.includes("Set a new")).map((mail) => linkIn(mail.text));
-    expect(links).toHaveLength(2);
-    const tokens: string[] = [];
-    for (const link of links) {
-      const arrived = await send("GET", link.pathname.replace("/api/auth/", "") + link.search);
-      tokens.push(new URL(arrived.headers.get("location")!, BASE).searchParams.get("token")!);
-    }
-    // Only a hash is stored: the token is nowhere in the table.
-    const stored = (await query('SELECT identifier FROM verification WHERE identifier LIKE $1', ["%" + tokens[0] + "%"])) as { rowCount: number };
+    const code = codeFor(target, "confirm")!;
+    const stored = (await query("SELECT value FROM verification WHERE value LIKE $1", [`%${code}%`])) as { rowCount: number };
     expect(stored.rowCount).toBe(0);
-
-    expect((await send("POST", "reset-password", { token: tokens[1], newPassword: NEW_PASSWORD })).status).toBe(200);
-    expect((await send("POST", "reset-password", { token: tokens[0], newPassword: NEW_PASSWORD + "?" })).status).toBe(400);
+    for (const path of ["verify-email", "send-verification-email", "request-password-reset", "reset-password", "sign-in/email-otp", "email-otp/check-verification-otp"]) {
+      expect((await send("POST", path, { email: target, otp: code })).status, path).toBe(404);
+    }
     await query('DELETE FROM "user" WHERE email = $1', [target]);
   });
 
@@ -208,15 +195,6 @@ describe.skipIf(!databaseUrl)("login flow with Postgres", () => {
     for (let i = 0; i < 120; i++) statuses.push((await handler(request(i))).status);
     expect(statuses.filter((status) => status === 404)).toHaveLength(100);
     expect(statuses.filter((status) => status === 429)).toHaveLength(20);
-  });
-
-  test("signing up again with the same email makes no second account and tells the owner", async () => {
-    const before = sent.length;
-    const response = await send("POST", "sign-up/email", { name: "Someone else", email, password: "another password 1" });
-    expect(response.status).toBe(200);
-    expect(sent.slice(before).some((mail) => mail.to === email && mail.subject.includes("Someone tried"))).toBe(true);
-    const rows = (await query('SELECT count(*)::int AS n FROM "user" WHERE email = $1', [email])) as { rows: { n: number }[] };
-    expect(rows.rows[0].n).toBe(1);
   });
 
   test("a Google login cannot join an account that was made another way, confirmed or not (the takeover)", async () => {

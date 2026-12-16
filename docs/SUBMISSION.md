@@ -21,7 +21,7 @@ The event page also asks each person for **their role and the part they built, i
 Tick only what works on the live link. Delete anything that does not.
 
 - [ ] Paste box with three sample requests and instant vague-word warnings
-- [ ] The original message beside the review, with linked highlights
+- [ ] The original message with the review, with linked highlights
 - [ ] Every point labelled Confirmed, Unclear or Missing, with the client's exact words and a reason
 - [ ] Missing decisions found from a fixed checklist, with follow-ups for features like online ordering
 - [ ] Verification receipt showing what the AI claimed and our code rejected

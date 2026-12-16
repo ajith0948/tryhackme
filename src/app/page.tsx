@@ -1,16 +1,19 @@
-import { loginMethods, redisOn } from "@/accounts/config";
-import { AppShell } from "@/components/app-shell";
-import { FirstPageScript } from "@/components/first-page";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { getSessionUser } from "@/accounts/auth";
+import { LandingPage } from "@/components/landing/landing-page";
 
-/**
- * Made once, when the site is built, so it opens at once. That is also when the keys are read: after adding a key on
- * Vercel, deploy again (docs/ACCOUNTS.md, "Switching it on").
- */
-export default function Home() {
-  return (
-    <>
-      <FirstPageScript />
-      <AppShell methods={loginMethods()} redisOn={redisOn()} />
-    </>
-  );
+export const metadata: Metadata = { title: "BriefReady" };
+
+/** Logged in: straight to the app. If the database is down, the visitor page is shown. */
+export default async function Home() {
+  let user = null;
+  try {
+    user = await getSessionUser({ headers: await headers() });
+  } catch {
+    user = null;
+  }
+  if (user) redirect("/app");
+  return <LandingPage />;
 }

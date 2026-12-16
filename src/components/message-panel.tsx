@@ -20,8 +20,6 @@ interface MessagePanelProps {
   onToggleExpanded(): void;
   onHighlightClick(point: Point): void;
   onStartAgain(): void;
-  /** The reply box, shown between the message and Start again. */
-  reply?: ReactNode;
   /** Shown in place of the Start again button while asking "Your edits will be lost". */
   confirm?: ReactNode;
   /** False while another page is shown. The page stays mounted but hidden, and a hidden box has no size to measure. */
@@ -103,7 +101,6 @@ export function MessagePanel({
   onToggleExpanded,
   onHighlightClick,
   onStartAgain,
-  reply = null,
   confirm = null,
   visible = true,
   className,
@@ -149,8 +146,12 @@ export function MessagePanel({
   }
 
   return (
-    <div className={cn("flex min-h-0 min-w-0 flex-col p-5 sm:p-6 lg:flex-1 lg:overflow-y-auto", className)}>
-      <div ref={box} className="min-h-0 min-w-0 rounded-xl border bg-panel/70 p-4 lg:min-h-40 lg:overflow-y-auto">
+    <div className={cn("flex min-w-0 max-w-full flex-col items-end gap-1", className)}>
+      {/* The bubble: the text straight inside it. On a laptop a very long message scrolls inside, not the page. */}
+      <div
+        ref={box}
+        className="w-fit max-w-full min-w-0 rounded-3xl rounded-br-md border border-brand/15 bg-brand-soft px-5 py-4 lg:max-h-80 lg:overflow-y-auto"
+      >
         <div
           onFocus={openOnKeyboardFocus}
           className={cn(
@@ -211,33 +212,33 @@ export function MessagePanel({
           {collapsed && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-[#f5f8fc] to-transparent lg:hidden"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-brand-soft to-transparent lg:hidden"
             />
           )}
         </div>
+        {canCollapse && (
+          <Button
+            type="button"
+            variant="ghost"
+            aria-expanded={expanded}
+            onClick={onToggleExpanded}
+            className="mt-2 flex min-h-11 w-fit gap-1.5 rounded-xl px-3 text-sm text-primary hover:bg-brand-soft lg:hidden"
+          >
+            {expanded ? "Show less" : replies > 0 ? "Show the whole conversation" : "Show all"}
+            <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", expanded && "rotate-180")} />
+          </Button>
+        )}
       </div>
-      {canCollapse && (
-        <Button
-          type="button"
-          variant="ghost"
-          aria-expanded={expanded}
-          onClick={onToggleExpanded}
-          className="mt-2 min-h-11 shrink-0 gap-1.5 self-start rounded-xl px-3 text-sm text-primary hover:bg-brand-soft lg:hidden"
-        >
-          {expanded ? "Show less" : replies > 0 ? "Show the whole conversation" : "Show all"}
-          <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", expanded && "rotate-180")} />
-        </Button>
-      )}
-      {reply !== null && <div className="mt-4 shrink-0">{reply}</div>}
+      {/* Outside the bubble, under it, on the right. */}
       {confirm ? (
-        <div className="mt-4 shrink-0">{confirm}</div>
+        <div className="mt-2 w-full max-w-md">{confirm}</div>
       ) : (
         <Button
           id="start-again-button"
           type="button"
-          variant="outline"
+          variant="ghost"
           onClick={onStartAgain}
-          className="mt-4 min-h-11 shrink-0 gap-2 self-start rounded-xl px-4 text-sm transition-all hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+          className="mt-1 min-h-11 gap-2 rounded-xl px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-ink focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none"
         >
           <RotateCcw aria-hidden="true" className="size-4" />
           Start again

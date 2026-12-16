@@ -5,7 +5,9 @@
  * See docs/ACCOUNTS.md.
  */
 import { createAuthClient } from "better-auth/client";
+import { emailOTPClient } from "better-auth/client/plugins";
 import {
+  CODE_LENGTH,
   MAX_NAME,
   MAX_PASSWORD,
   MIN_PASSWORD,
@@ -18,24 +20,26 @@ import {
 const CHANNEL = "briefready-account";
 /** Where a failed Google or GitHub login sends the person back to. */
 const DONE_PAGE = "/auth/done";
-/** Where the link in an email ends. The link only confirms the email: the page says so, and nobody is logged in. */
-export const EMAIL_DONE_PAGE = "/auth/done?from=email";
 /** The same page in the small window. It closes itself there, and only there. */
 const DONE_IN_WINDOW = "/auth/done?window=small";
-const RESET_PAGE = "/reset-password";
+/** Where a login by Google or GitHub in the same tab ends. */
+const APP_PAGE = "/app";
 
 const ok: AccountOutcome = { ok: true };
 
 const WORDS: Record<AccountErrorCode, string> = {
   wrong_login: "That email and password don't match.",
-  not_verified: "Open the link in your email first.",
+  not_verified: "Confirm your email first. We sent you a new code.",
   too_many: "Too many tries. Please wait a few minutes and try again.",
   weak_password: `Use ${MIN_PASSWORD} to ${MAX_PASSWORD} characters for the password.`,
   bad_email: "That email doesn't look right.",
-  link_expired: "This link has expired. Ask for a new one.",
+  not_registered: "This email isn't registered. Please sign up first.",
+  email_taken: "This email already has an account. Please log in.",
+  wrong_code: "That code isn't right. Check the email and try again.",
+  code_expired: "That code no longer works. Press Send a new code.",
   log_in_again: "Please log in again, then try once more.",
   cancelled: "Sign-in was closed.",
-  not_set_up: "Login is being set up. You can use BriefReady without it.",
+  not_set_up: "Login is not switched on yet.",
   blocked: "Your browser blocked the small login window.",
   failed: "Something went wrong. Please try again.",
 };
@@ -51,11 +55,12 @@ function fail(code: AccountErrorCode, message: string = WORDS[code]): AccountOut
 const silentChannel = { post() {}, subscribe: () => () => {}, setup: () => () => {} };
 
 // Created on first use: nothing here should run when the file is only imported.
-let client: ReturnType<typeof createAuthClient> | null = null;
+const makeClient = () => createAuthClient({ basePath: "/api/auth", plugins: [emailOTPClient()] });
+let client: ReturnType<typeof makeClient> | null = null;
 function auth() {
   if (client) return client;
   (globalThis as Record<symbol, unknown>)[Symbol.for("better-auth:broadcast-channel")] = silentChannel;
-  client = createAuthClient({ basePath: "/api/auth" });
+  client = makeClient();
   return client;
 }
 
@@ -75,9 +80,15 @@ function fromError(error: ClientError): AccountOutcome {
     case "PASSWORD_TOO_SHORT":
     case "PASSWORD_TOO_LONG":
       return fail("weak_password");
-    case "INVALID_TOKEN":
-    case "TOKEN_EXPIRED":
-      return fail("link_expired");
+    case "EMAIL_NOT_REGISTERED":
+      return fail("not_registered");
+    case "EMAIL_TAKEN":
+      return fail("email_taken");
+    case "INVALID_OTP":
+      return fail("wrong_code");
+    case "OTP_EXPIRED":
+    case "TOO_MANY_ATTEMPTS":
+      return fail("code_expired");
     case "INVALID_PASSWORD":
       return fail("wrong_login", "That password doesn't match.");
     case "SESSION_EXPIRED":
@@ -102,7 +113,7 @@ async function run(call: () => Promise<{ error?: ClientError }>): Promise<Accoun
 
 // ---- telling the other windows and tabs ----
 
-type Message = { kind: "signed-in" | "signed-out" | "confirmed" };
+type Message = { kind: "signed-in" | "signed-out" };
 
 function tell(kind: Message["kind"]): void {
   if (typeof BroadcastChannel === "undefined") return;
@@ -111,31 +122,10 @@ function tell(kind: Message["kind"]): void {
   channel.close();
 }
 
-/**
- * Called by /auth/done: tells the first tab that login worked, then closes the small window. A tab opened from an email
- * link must stay: browsers let a fresh tab close itself, and the person would never see that it worked.
- */
+/** Called by /auth/done: tells the first tab that login worked, then closes the small window. */
 export function finishSignIn(smallWindow: boolean): void {
   tell("signed-in");
   if (smallWindow) window.close();
-}
-
-/**
- * Called by /auth/done when the link in the email confirmed the address. Tells the login card in the first tab, which
- * then asks for the password. It carries nothing but the word, never an email or a password.
- */
-export function tellConfirmed(): void {
-  tell("confirmed");
-}
-
-/** Calls onConfirmed when a tab opened from an email link says the address is confirmed. Returns a function that stops it. */
-export function watchConfirmed(onConfirmed: () => void): () => void {
-  if (typeof BroadcastChannel === "undefined") return () => {};
-  const channel = new BroadcastChannel(CHANNEL);
-  channel.onmessage = (event: MessageEvent<Message>) => {
-    if (event.data?.kind === "confirmed") onConfirmed();
-  };
-  return () => channel.close();
 }
 
 // ---- who is logged in ----
@@ -169,7 +159,10 @@ export function watchAccount(onChange: (account: Account) => void): () => void {
   }
 
   function report() {
-    const { data, isPending } = session.get();
+    const { data, isPending, error } = session.get();
+    // A failed request (network, server error) says nothing about who is logged in: keep the last known person.
+    // Only the server saying "nobody" (an answer with no user, or 401) logs the screen out.
+    if (error && error.status !== 401) return;
     if (!isPending) answered = true;
     const found = data?.user;
     if (!found) password = null;
@@ -184,13 +177,9 @@ export function watchAccount(onChange: (account: Account) => void): () => void {
     onChange({ user, loading, refresh });
   }
 
-  // Another window or tab logged in or out: ask again, from the database. A "confirmed" changes nobody's login, so it asks nothing.
+  // Another window or tab logged in or out: ask again, from the database.
   const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
-  if (channel) {
-    channel.onmessage = (event: MessageEvent<Message>) => {
-      if (event.data?.kind !== "confirmed") refresh();
-    };
-  }
+  if (channel) channel.onmessage = refresh;
   const stop = session.subscribe(report);
   return () => {
     stopped = true;
@@ -201,10 +190,21 @@ export function watchAccount(onChange: (account: Account) => void): () => void {
 
 // ---- the actions ----
 
-export function signIn(input: { email: string; password: string }): Promise<AccountOutcome> {
-  return run(() => auth().signIn.email({ email: input.email.trim(), password: input.password }));
+const onlyDigits = (text: string) => text.replace(/\D/g, "");
+
+/** Runs a call that logs the person in, and tells the other tabs when it worked. */
+async function loggingIn(call: () => Promise<{ error?: ClientError }>): Promise<AccountOutcome> {
+  const outcome = await run(call);
+  if (outcome.ok) tell("signed-in");
+  return outcome;
 }
 
+/** Password right and email confirmed: logged in. "not_verified": password right, a new code was just emailed. */
+export function signIn(input: { email: string; password: string }): Promise<AccountOutcome> {
+  return loggingIn(() => auth().signIn.email({ email: input.email.trim(), password: input.password }));
+}
+
+/** ok = a 6-digit code was emailed. */
 export function signUp(input: { name: string; email: string; password: string }): Promise<AccountOutcome> {
   if (input.password.length < MIN_PASSWORD || input.password.length > MAX_PASSWORD) {
     return Promise.resolve(fail("weak_password"));
@@ -213,23 +213,40 @@ export function signUp(input: { name: string; email: string; password: string })
   // Better Auth wants a name. Someone who left it empty gets the first part of their email.
   // The server refuses a name over MAX_NAME, so a long one is cut here.
   const name = (input.name.trim() || email.split("@")[0] || "BriefReady user").slice(0, MAX_NAME);
-  // The same answer whether the email is new or not. The link in the email ends at EMAIL_DONE_PAGE.
-  return run(() => auth().signUp.email({ name, email, password: input.password, callbackURL: EMAIL_DONE_PAGE }));
+  return run(() => auth().signUp.email({ name, email, password: input.password }));
 }
 
+/** ok = the email is confirmed AND the person is logged in. The password is sent too: the server checks it first. */
+export function confirmEmail(input: { email: string; code: string; password: string }): Promise<AccountOutcome> {
+  const otp = onlyDigits(input.code);
+  if (otp.length !== CODE_LENGTH) return Promise.resolve(fail("wrong_code"));
+  return loggingIn(() =>
+    auth().$fetch("/email-otp/verify-email", {
+      method: "POST",
+      body: { email: input.email.trim(), otp, password: input.password },
+    }),
+  );
+}
+
+/** ok = a new sign-up code was emailed. */
+export function resendCode(email: string): Promise<AccountOutcome> {
+  return run(() => auth().emailOtp.sendVerificationOtp({ email: email.trim(), type: "email-verification" }));
+}
+
+/** ok = a code was emailed. "not_registered" for an email nobody signed up with. */
 export function requestReset(email: string): Promise<AccountOutcome> {
-  return run(() => auth().requestPasswordReset({ email: email.trim(), redirectTo: RESET_PAGE }));
+  return run(() => auth().emailOtp.requestPasswordReset({ email: email.trim() }));
 }
 
-export function resetPassword(input: { token: string; password: string }): Promise<AccountOutcome> {
-  if (input.password.length < MIN_PASSWORD || input.password.length > MAX_PASSWORD) {
-    return Promise.resolve(fail("weak_password"));
-  }
-  return run(() => auth().resetPassword({ newPassword: input.password, token: input.token }));
-}
-
-export function resendVerification(email: string): Promise<AccountOutcome> {
-  return run(() => auth().sendVerificationEmail({ email: email.trim(), callbackURL: EMAIL_DONE_PAGE }));
+/** ok = the password changed AND the person is logged in with it. */
+export async function resetPassword(input: { email: string; code: string; password: string }): Promise<AccountOutcome> {
+  if (input.password.length < MIN_PASSWORD || input.password.length > MAX_PASSWORD) return fail("weak_password");
+  const otp = onlyDigits(input.code);
+  if (otp.length !== CODE_LENGTH) return fail("wrong_code");
+  const email = input.email.trim();
+  const changed = await run(() => auth().emailOtp.resetPassword({ email, otp, password: input.password }));
+  if (!changed.ok) return changed;
+  return loggingIn(() => auth().signIn.email({ email, password: input.password }));
 }
 
 export async function signOut(): Promise<AccountOutcome> {
@@ -268,13 +285,13 @@ async function signedIn(): Promise<boolean> {
 }
 
 /**
- * Opens the provider in a small window, so the chats of a guest are not lost by leaving the page.
+ * Opens the provider in a small window, so the login page stays where it is.
  * The window must open in the same click, before any await, or the browser blocks it.
- * `sameTab` leaves this page instead: the screen asks the person first, because the chats in this tab are then lost.
+ * `sameTab` leaves this page instead and ends at the app.
  */
 export async function signInWith(provider: SocialProvider, sameTab = false): Promise<AccountOutcome> {
   const small = sameTab ? null : openSmallWindow();
-  // Blocked: nothing has left the page yet, so the chats are still here and the person can choose.
+  // Blocked: nothing has left the page yet, so the person can choose.
   if (!small && !sameTab) return fail("blocked");
   const name = PROVIDER_NAME[provider];
   // The channel is opened before the window is sent away, so the answer cannot be missed.
@@ -290,7 +307,7 @@ export async function signInWith(provider: SocialProvider, sameTab = false): Pro
     const { data, error } = await auth().signIn.social({
       provider,
       // In the same tab (the window was blocked) a login that worked goes straight back to the app.
-      callbackURL: small ? DONE_IN_WINDOW : "/",
+      callbackURL: small ? DONE_IN_WINDOW : APP_PAGE,
       errorCallbackURL: small ? DONE_IN_WINDOW : DONE_PAGE,
       // We send the window to the address ourselves.
       disableRedirect: !!small,

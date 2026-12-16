@@ -1,8 +1,8 @@
-import { CircleCheck, Eye, Laptop, Quote, Send, UsersRound, Building2, type LucideIcon } from "lucide-react";
+import { Building2, CircleCheck, Eye, FileText, Laptop, Quote, Save, Send, UsersRound, type LucideIcon } from "lucide-react";
 
-/** Section 3 (four cards) and section 4 (three tiles). Words from docs/ABOUT-PAGE.md. */
-const HELP_HEADING = "How it helps";
-const HELP: { icon: LucideIcon; title: string; text: string }[] = [
+/** "What you get" (six cards) and "Who it is for" (three tiles). Words from the About page. */
+const FEATURES_HEADING = "What you get";
+const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: Eye,
     title: "No more guessing",
@@ -23,6 +23,16 @@ const HELP: { icon: LucideIcon; title: string; text: string }[] = [
     title: "Know when to start",
     text: "When nothing is left to ask, it says so: You're good to go.",
   },
+  {
+    icon: FileText,
+    title: "An editable brief",
+    text: "A brief and a checklist you can edit, copy and send.",
+  },
+  {
+    icon: Save,
+    title: "Your chats, saved",
+    text: "Every project keeps its own chat. Saved to your account, encrypted.",
+  },
 ];
 
 const WHO_HEADING = "Who it is for";
@@ -35,42 +45,44 @@ const WHO: { icon: LucideIcon; title: string; text: string }[] = [
 // Pale brand icon chip. Blue text on this background is 4.5:1 or more.
 const CHIP = "grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-primary";
 
-export function Benefits() {
+export function Features() {
   return (
-    <div className="flex min-w-0 flex-col gap-10">
-      <section aria-labelledby="help-title" className="min-w-0 motion-safe:animate-fade-up">
-        <h2 id="help-title" className="text-2xl font-bold tracking-[-0.02em] text-ink">
-          {HELP_HEADING}
-        </h2>
-        <ul className="mt-5 grid gap-4 sm:grid-cols-2">
-          {HELP.map(({ icon: Icon, title, text }) => (
-            <li key={title} className="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-panel">
-              <span className={CHIP}>
-                <Icon aria-hidden="true" className="size-5" />
-              </span>
-              <h3 className="mt-4 text-lg font-semibold text-ink">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+    <section id="features" aria-labelledby="features-title" className="scroll-mt-20 min-w-0">
+      <h2 id="features-title" className="text-3xl font-bold tracking-[-0.03em] text-ink">
+        {FEATURES_HEADING}
+      </h2>
+      <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {FEATURES.map(({ icon: Icon, title, text }) => (
+          <li key={title} className="flex min-w-0 flex-col rounded-2xl border bg-card p-6 shadow-panel">
+            <span className={CHIP}>
+              <Icon aria-hidden="true" className="size-5" />
+            </span>
+            <h3 className="mt-4 text-lg font-semibold text-ink">{title}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
-      <section aria-labelledby="who-title" className="min-w-0 motion-safe:animate-fade-up">
-        <h2 id="who-title" className="text-2xl font-bold tracking-[-0.02em] text-ink">
-          {WHO_HEADING}
-        </h2>
-        <ul className="mt-5 grid gap-4 sm:grid-cols-3">
-          {WHO.map(({ icon: Icon, title, text }) => (
-            <li key={title} className="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-panel">
-              <span className={CHIP}>
-                <Icon aria-hidden="true" className="size-5" />
-              </span>
-              <h3 className="mt-4 text-lg font-semibold text-ink">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+export function WhoFor() {
+  return (
+    <section id="who" aria-labelledby="who-title" className="scroll-mt-20 min-w-0">
+      <h2 id="who-title" className="text-3xl font-bold tracking-[-0.03em] text-ink">
+        {WHO_HEADING}
+      </h2>
+      <ul className="mt-8 grid gap-4 sm:grid-cols-3">
+        {WHO.map(({ icon: Icon, title, text }) => (
+          <li key={title} className="flex min-w-0 flex-col rounded-2xl border bg-card p-6 shadow-panel">
+            <span className={CHIP}>
+              <Icon aria-hidden="true" className="size-5" />
+            </span>
+            <h3 className="mt-4 text-lg font-semibold text-ink">{title}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

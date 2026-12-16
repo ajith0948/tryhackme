@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardCheck, Info, LoaderCircle, MessageSquareText, RotateCcw, TriangleAlert } from "lucide-react";
+import { ClipboardCheck, Info, LoaderCircle, RotateCcw, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BriefTab } from "@/components/brief-tab";
 import { CopyBar } from "@/components/copy-bar";
@@ -9,7 +9,7 @@ import { MessagePanel } from "@/components/message-panel";
 import { Panel } from "@/components/panel";
 import { QuestionsTab } from "@/components/questions-tab";
 import { ReceiptLine } from "@/components/receipt-line";
-import { ReplyBox, replyBoxShown } from "@/components/reply-box";
+import { ReplyBox } from "@/components/reply-box";
 import { ReviewTab } from "@/components/review-tab";
 import { SummaryLine } from "@/components/summary-line";
 import { Button } from "@/components/ui/button";
@@ -87,8 +87,6 @@ export function ResultView({
   const heading = useRef<HTMLHeadingElement>(null);
   // Start again and Try again throw the edits away, so they ask first, but only if there are edits.
   const [confirming, setConfirming] = useState<"start" | "retry" | null>(null);
-  // The reply box is one small button until the user wants it. It starts open if it already holds something.
-  const [replyOpen, setReplyOpen] = useState(() => replyBoxShown(chat, false));
   // A failed Try again says why beside the Try again button. A failed reply says it in the reply box.
   const retryError = chat.updateKind === "again" ? chat.updateError : null;
 
@@ -107,9 +105,8 @@ export function ResultView({
     onRetry();
   }
 
-  /** Opens the reply box and puts the cursor in it. */
+  /** Scrolls to the reply bar and puts the cursor in it. */
   function openReply(block: ScrollLogicalPosition) {
-    setReplyOpen(true);
     setJump({ elementId: "reply-box", block });
   }
 
@@ -207,15 +204,8 @@ export function ResultView({
 
   return (
     <>
-      <Panel
-        id="message-card-title"
-        icon={MessageSquareText}
-        tone="blue"
-        title="Your client's message"
-        subtitle="Highlights show what the client really said."
-        step="01 / INPUT"
-        className="[animation-delay:0ms] lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100vh-3rem)] lg:flex-col lg:self-start"
-      >
+      {/* The client's message, as a bubble on the right. Start again sits under it. */}
+      <section aria-label="Your client's message" className="ml-auto flex w-full max-w-[85%] flex-col items-end gap-1">
         <MessagePanel
           original={result.original}
           segments={segments}
@@ -226,22 +216,13 @@ export function ResultView({
           onToggleExpanded={() => setExpanded(!expanded)}
           onHighlightClick={showPoint}
           onStartAgain={() => ask("start")}
-          reply={
-            <ReplyBox
-              chat={chat}
-              open={replyOpen}
-              onOpen={() => openReply("nearest")}
-              onChange={onReplyChange}
-              onSend={onSendReply}
-            />
-          }
           confirm={
             confirming === "start" ? (
               <DiscardConfirm action="Start again" onConfirm={onStartAgain} onCancel={() => keepEditing("start-again-button")} />
             ) : null
           }
         />
-      </Panel>
+      </section>
 
       <Panel
         id="results-title"
@@ -249,8 +230,7 @@ export function ResultView({
         tone="green"
         title="Your project review"
         subtitle="The important details, at a glance."
-        step="02 / CLARITY"
-        className="[animation-delay:120ms]"
+        className="mb-6 [animation-delay:120ms]"
       >
         <div className="px-5 py-5 sm:px-6">
           <h2 ref={heading} tabIndex={-1} className="sr-only">
@@ -324,7 +304,7 @@ export function ResultView({
               <TabsList
                 variant="line"
                 activateOnFocus
-                className="sticky top-0 z-10 h-auto w-full gap-0 rounded-none border-b bg-card/95 p-0 backdrop-blur-sm group-data-horizontal/tabs:h-auto"
+                className="sticky top-0 z-10 max-md:top-[69px] h-auto w-full gap-0 rounded-none border-b bg-card/95 p-0 backdrop-blur-sm group-data-horizontal/tabs:h-auto"
               >
                 <TabsTrigger value="review" className={tabClass}>
                   Review
@@ -362,6 +342,10 @@ export function ResultView({
           </div>
         </div>
       </Panel>
+      {/* Solid behind the bar; its top edge fades to transparent, so the content scrolls behind it softly. */}
+      <div className="sticky bottom-0 z-20 -mx-4 bg-[linear-gradient(to_bottom,transparent,var(--color-background)_0.75rem)] px-4 pt-3 pb-3 sm:mx-0 sm:px-0">
+        <ReplyBox chat={chat} onChange={onReplyChange} onSend={onSendReply} />
+      </div>
     </>
   );
 }

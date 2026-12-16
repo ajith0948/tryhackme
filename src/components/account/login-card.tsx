@@ -1,124 +1,107 @@
 "use client";
 
-/** The login card: log in, sign up, forgot password, logged in, delete account. Words: docs/ACCOUNTS.md. */
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  deleteAccount,
-  requestReset,
-  resendVerification,
-  signIn,
-  signInWith,
-  signOut,
-  signUp,
-  watchConfirmed,
-} from "@/lib/account-client";
-import { MAX_PASSWORD, MIN_PASSWORD, type Account, type LoginMethods } from "@/lib/account-types";
+/** The login card: log in, sign up with a code, forgot password with a code. Words: docs/ACCOUNTS.md. */
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import Link from "next/link";
+import { confirmEmail, requestReset, resendCode, resetPassword, signIn, signInWith, signUp } from "@/lib/account-client";
+import { CODE_LENGTH, MAX_PASSWORD, MIN_PASSWORD, type LoginMethods, type SocialProvider } from "@/lib/account-types";
+import { useAccount } from "@/lib/use-account";
 import {
   ErrorLine,
+  Field,
   PasswordField,
+  TextField,
   linkClass,
   primaryClass,
   secondaryClass,
   SocialButton,
-  TextField,
   useHeadingFocus,
   useSend,
   type Failure,
 } from "./account-parts";
 import { cn } from "@/lib/utils";
 
-type View = "login" | "signup" | "sent" | "forgot" | "forgot_sent" | "delete";
+export type AuthView = "login" | "signup" | "code" | "forgot" | "reset";
 
 export interface LoginCardProps {
   methods: LoginMethods;
-  account: Account;
-  /** Why the chats are not saved right now, or "" when they are. */
-  saveProblem: string;
-  /** Sends the last edit to the account. Log out waits for it. */
-  saveNow(): Promise<void>;
-  onStart(): void;
+  /** The view this page starts on: /login or /signup. */
+  initialView: "login" | "signup";
 }
 
-export function LoginCard({ methods, account, saveProblem, saveNow, onStart }: LoginCardProps) {
-  const { user, loading } = account;
+/** Seconds to wait before a new code can be asked for. */
+const RESEND_WAIT = 30;
+
+export function LoginCard({ methods, initialView }: LoginCardProps) {
   const anyOn = methods.email || methods.google || methods.github;
-  const [view, setView] = useState<View>("login");
+  const socialOn = methods.google || methods.github;
+  const [view, setView] = useState<AuthView>(initialView);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [deletePassword, setDeletePassword] = useState("");
+  const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  const [wait, setWait] = useState(0);
   // Google or GitHub: the small window is open and nothing is busy on this side yet. Says so, so the card does not look stuck.
   const [waiting, setWaiting] = useState(false);
   // Which social button was pressed, so a blocked window can offer the same tab for that one.
-  const [provider, setProvider] = useState<"google" | "github" | null>(null);
-  // An email was confirmed in another tab. Only a word comes across, so this says it may not be ours.
-  const [confirmed, setConfirmed] = useState(false);
+  const [provider, setProvider] = useState<SocialProvider | null>(null);
   const noteRef = useRef<HTMLParagraphElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
   const { busy, error, setError, send } = useSend();
-
-  // Someone logged in or out, here or in another tab: the next person must not find what the last one typed.
-  const [person, setPerson] = useState(user?.id ?? null);
-  if (person !== (user?.id ?? null)) {
-    setPerson(user?.id ?? null);
-    setView("login");
-    setName("");
-    setEmail("");
-    setPassword("");
-    setDeletePassword("");
-    setNote(null);
-    setConfirmed(false);
-    setError(null);
-  }
-
-  // Logged in shows the account screen (or its delete screen). Logged out never shows delete.
-  const screen = !anyOn
-    ? "off"
-    : loading
-      ? "loading"
-      : user
-        ? view === "delete"
-          ? "delete"
-          : "account"
-        : view === "delete"
-          ? "login"
-          : view;
+  const screen: AuthView | "off" = !anyOn ? "off" : view;
   const headingRef = useHeadingFocus<HTMLHeadingElement>(screen);
 
-  // The link in the email was opened in another tab and confirmed an address. Log in here with the password. Only the
-  // "check your email" view and an unconfirmed login listen. The message does not say which email, so it may not be ours.
-  const listening = screen === "sent" || (screen === "login" && error?.code === "not_verified");
+  // Logged in (here, in the small window, or in another tab): the app is the next page.
+  const account = useAccount(true);
+  const loggedIn = account.user !== null;
   useEffect(() => {
-    if (!listening) return;
-    return watchConfirmed(() => {
-      setView("login");
-      setError(null);
-      setConfirmed(true);
-    });
-  }, [listening, setError]);
+    if (loggedIn) window.location.assign("/app");
+  }, [loggedIn]);
 
-  // "Send it again" goes away with the error it belongs to, so put focus on the answer instead.
+  // The code box takes focus when it appears, after the heading has been focused.
+  useEffect(() => {
+    if (screen === "code" || screen === "reset") codeRef.current?.focus();
+  }, [screen]);
+
+  // The wait before "Send a new code" counts down once a second.
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = window.setTimeout(() => setWait((s) => s - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [wait]);
+
+  // "Send it again" and the like go away with the answer they belong to, so put focus on the note instead.
   useEffect(() => {
     if (note && document.activeElement === document.body) noteRef.current?.focus();
   }, [note]);
 
-  // Without email login there is no form and no sign-up tab, only the social buttons.
-  const showTabs = methods.email && (screen === "login" || screen === "signup");
-  const signingUp = methods.email && screen === "signup";
-
-  function go(next: View) {
+  function go(next: AuthView) {
     setView(next);
     setError(null);
     setNote(null);
-    setConfirmed(false);
     setPassword("");
-    setDeletePassword("");
+    setNewPassword("");
+    setCode("");
   }
 
   function submitLogin(e: FormEvent) {
     e.preventDefault();
     setNote(null);
-    void send(() => signIn({ email, password }), () => setPassword(""));
+    setCode("");
+    void send(
+      async () => {
+        const outcome = await signIn({ email, password });
+        // A right password for an unconfirmed email: a new code was just sent, so the code box is next.
+        if (!outcome.ok && outcome.code === "not_verified") {
+          setWait(RESEND_WAIT);
+          setView("code");
+        }
+        return outcome;
+      },
+      () => undefined,
+    );
   }
 
   function submitSignUp(e: FormEvent) {
@@ -133,60 +116,77 @@ export function LoginCard({ methods, account, saveProblem, saveNow, onStart }: L
     void send(
       () => signUp({ name, email, password }),
       () => {
-        setPassword("");
-        setView("sent");
+        setCode("");
+        setWait(RESEND_WAIT);
+        setView("code");
       },
+    );
+  }
+
+  function submitCode(e: FormEvent) {
+    e.preventDefault();
+    setNote(null);
+    void send(
+      () => confirmEmail({ email, code, password }),
+      () => undefined,
     );
   }
 
   function submitForgot(e: FormEvent) {
     e.preventDefault();
-    void send(() => requestReset(email), () => setView("forgot_sent"));
-  }
-
-  function resend() {
     setNote(null);
-    // Said the same way whether or not a link was really sent, so nobody learns which emails have accounts.
-    void send(() => resendVerification(email), () => setNote(`If ${email} still needs a link, it is on its way. Look in spam too.`));
-  }
-
-  function submitDelete(e: FormEvent) {
-    e.preventDefault();
-    const input = user?.hasPassword ? { password: deletePassword } : {};
     void send(
-      () => deleteAccount(input),
+      () => requestReset(email),
       () => {
-        setDeletePassword("");
-        setView("login");
+        setCode("");
+        setWait(RESEND_WAIT);
+        setView("reset");
       },
     );
   }
 
-  function logOut() {
+  function submitReset(e: FormEvent) {
+    e.preventDefault();
+    setNote(null);
+    const problem = passwordProblem(newPassword);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     void send(
-      async () => {
-        await saveNow();
-        return signOut();
-      },
-      () => setView("login"),
+      () => resetPassword({ email, code, password: newPassword }),
+      () => undefined,
     );
   }
 
-  async function startSocial(next: "google" | "github", sameTab = false) {
+  // Asks for a new code. Used by the sign-up view and by the reset view, which send different codes.
+  function askNewCode() {
+    if (wait > 0 || busy) return;
+    setNote(null);
+    const ask = view === "reset" ? requestReset(email) : resendCode(email);
+    void send(
+      () => ask,
+      () => {
+        setCode("");
+        setWait(RESEND_WAIT);
+        setNote("We sent a new code. Look in spam too.");
+      },
+    );
+  }
+
+  async function startSocial(next: SocialProvider, sameTab = false) {
     setProvider(next);
     setWaiting(!sameTab);
     await send(() => signInWith(next, sameTab), () => undefined);
     setWaiting(false);
   }
 
-  const socialOn = methods.google || methods.github;
-
-  // The browser blocked the small window: the page did not leave, so the chats are still here. Offer the same tab, with its cost.
+  // The browser blocked the small window: the page did not leave. Offer the same tab.
   const blockedHelp =
     error?.code === "blocked" && provider ? (
       <>
         <p className="text-sm text-muted-foreground">
-          Allow small windows for this site and try again, or go on in this tab. That clears the chats in this tab.
+          Allow small windows for this site and try again, or go on in this tab.
         </p>
         <button type="button" className={secondaryClass} onClick={() => startSocial(provider, true)}>
           Go on in this tab
@@ -194,207 +194,238 @@ export function LoginCard({ methods, account, saveProblem, saveNow, onStart }: L
       </>
     ) : null;
 
-  return (
-    <div className="rounded-2xl border bg-white p-6 shadow-panel">
-      {screen === "off" ? (
-        <h2 ref={headingRef} tabIndex={-1} className={titleClass}>
-          Login is being set up. You can use BriefReady without it.
-        </h2>
+  const socialBlock = socialOn ? (
+    <div className="flex flex-col gap-3">
+      {methods.google ? <SocialButton provider="google" disabled={busy} onClick={() => startSocial("google")} /> : null}
+      {methods.github ? <SocialButton provider="github" disabled={busy} onClick={() => startSocial("github")} /> : null}
+      {waiting ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Go on in the small window that just opened.
+        </p>
       ) : null}
+    </div>
+  ) : null;
 
-      {/* A moment at most. As tall as the log in form, so the page below does not jump. */}
-      {screen === "loading" ? <div aria-hidden="true" className="h-[34rem] rounded-xl bg-muted" /> : null}
+  const divider =
+    methods.email && socialOn ? (
+      <div className="my-5 flex items-center gap-3 text-sm text-muted-foreground">
+        <span aria-hidden="true" className="h-px flex-1 bg-border" />
+        or
+        <span aria-hidden="true" className="h-px flex-1 bg-border" />
+      </div>
+    ) : null;
 
-      {showTabs ? (
-        <div role="group" aria-label="Log in or sign up" className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
-          <TabButton active={screen === "login"} onClick={() => go("login")}>
-            Log in
-          </TabButton>
-          <TabButton active={screen === "signup"} onClick={() => go("signup")}>
-            Sign up
-          </TabButton>
-        </div>
+  const waitLabel = wait > 0 ? `Send a new code in ${wait} seconds` : "Send a new code";
+
+  return (
+    <section aria-label="Your account" className="rounded-2xl border bg-white p-6 shadow-panel sm:p-8">
+      {screen === "off" ? (
+        <>
+          <h1 ref={headingRef} tabIndex={-1} className={titleClass}>
+            Login is not switched on yet.
+          </h1>
+          <p className={bodyClass}>Please try again later.</p>
+        </>
       ) : null}
 
       {screen === "login" || screen === "signup" ? (
         <>
-          <h2 ref={headingRef} tabIndex={-1} className={titleClass}>
-            {signingUp
-              ? "Save your chats and pick them up on any device."
-              : confirmed
-                ? "Log in with your password."
-                : "Welcome back. Your chats are waiting."}
-          </h2>
+          <TabRow view={screen} onChange={go} />
+          <h1 ref={headingRef} tabIndex={-1} className={cn(titleClass, "mt-6")}>
+            {screen === "signup" ? "Create your account" : "Log in to BriefReady"}
+          </h1>
 
-          {socialOn ? (
-            <div className="mt-5 flex flex-col gap-3">
-              {methods.google ? <SocialButton provider="google" disabled={busy} onClick={() => startSocial("google")} /> : null}
-              {methods.github ? <SocialButton provider="github" disabled={busy} onClick={() => startSocial("github")} /> : null}
-              {waiting ? (
-                <p role="status" className="text-sm text-muted-foreground">
-                  Go on in the small window that just opened.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-
-          {methods.email && socialOn ? (
-            <div className="my-5 flex items-center gap-3 text-sm text-muted-foreground">
-              <span aria-hidden="true" className="h-px flex-1 bg-border" />
-              or with your email
-              <span aria-hidden="true" className="h-px flex-1 bg-border" />
-            </div>
-          ) : null}
+          {socialBlock ? <div className="mt-5">{socialBlock}</div> : null}
+          {divider}
 
           {methods.email ? (
-            <form onSubmit={signingUp ? submitSignUp : submitLogin} className={cn("flex flex-col gap-4", !socialOn && "mt-5")}>
-              {signingUp ? <TextField label="Name" autoComplete="name" value={name} onChange={setName} /> : null}
+            <form
+              onSubmit={screen === "signup" ? submitSignUp : submitLogin}
+              className={cn("flex flex-col gap-4", !socialBlock && "mt-5")}
+            >
+              {screen === "signup" ? <TextField label="Username" autoComplete="name" value={name} onChange={setName} /> : null}
               <TextField label="Email" type="email" autoComplete="email" value={email} onChange={setEmail} />
               <PasswordField
                 label="Password"
-                autoComplete={signingUp ? "new-password" : "current-password"}
+                autoComplete={screen === "signup" ? "new-password" : "current-password"}
                 value={password}
                 onChange={setPassword}
-                hint={signingUp ? `At least ${MIN_PASSWORD} characters.` : undefined}
+                hint={screen === "signup" ? `At least ${MIN_PASSWORD} characters.` : undefined}
               />
-              {signingUp ? null : (
+              {screen === "login" ? (
                 <div className="-mt-2 flex justify-end">
                   <button type="button" className={linkClass} onClick={() => go("forgot")}>
                     Forgot password?
                   </button>
                 </div>
-              )}
-              <ErrorLine outcome={error}>
-                {error?.code === "not_verified" ? (
-                  <button type="button" className={secondaryClass} aria-disabled={busy} onClick={resend}>
-                    Send it again
-                  </button>
-                ) : null}
-                {blockedHelp}
-              </ErrorLine>
-              {note || confirmed ? (
-                <p ref={noteRef} tabIndex={-1} role="status" className="text-sm text-muted-foreground outline-none">
-                  {note ?? "An email was confirmed in another tab. If it was yours, log in with your password."}
-                </p>
               ) : null}
+              <ErrorLine outcome={error}>{blockedHelp}</ErrorLine>
               <button type="submit" aria-disabled={busy} className={primaryClass}>
-                {signingUp ? (busy && !waiting ? "Creating your account…" : "Sign up") : busy && !waiting ? "Logging in…" : "Log in"}
+                {screen === "signup"
+                  ? busy && !waiting
+                    ? "Creating your account…"
+                    : "Sign up"
+                  : busy && !waiting
+                    ? "Logging in…"
+                    : "Log in"}
               </button>
             </form>
           ) : (
             <ErrorLine outcome={error}>{blockedHelp}</ErrorLine>
           )}
-        </>
-      ) : null}
 
-      {screen === "sent" ? (
-        <>
-          <h2 ref={headingRef} tabIndex={-1} className={titleClass}>
-            Check your email
-          </h2>
-          <p className={cn(bodyClass, "break-words")}>
-            Open the email we send to {email} to finish. We send only a few an hour to one address, so if nothing comes, try
-            again in an hour.
+          <p className="mt-6 border-t pt-4 text-sm text-muted-foreground">
+            {screen === "signup" ? (
+              <>
+                Already have an account?{" "}
+                <button type="button" className={linkInlineClass} onClick={() => go("login")}>
+                  Log in
+                </button>
+              </>
+            ) : (
+              <>
+                New here?{" "}
+                <button type="button" className={linkInlineClass} onClick={() => go("signup")}>
+                  Sign up
+                </button>
+              </>
+            )}
           </p>
-          <div className="mt-5 flex flex-col gap-3">
-            <ErrorLine outcome={error} />
-            {note ? <p role="status" className="text-sm text-muted-foreground">{note}</p> : null}
-            <button type="button" aria-disabled={busy} onClick={resend} className={primaryClass}>
-              {busy ? "Sending…" : "Send it again"}
-            </button>
-            {/* The email opens in its own tab. When it confirms the address, this card hears of it and asks for the password. */}
-            <p className="text-sm text-muted-foreground">After you open it, come back here and log in.</p>
-            <button type="button" className={linkClass} onClick={() => go("login")}>
-              Back to log in
-            </button>
-          </div>
         </>
       ) : null}
 
-      {screen === "forgot" ? (
-        <>
-          <h2 ref={headingRef} tabIndex={-1} className={titleClass}>
-            Forgot your password?
-          </h2>
-          <p className={bodyClass}>Type your email and we&apos;ll send you a link to set a new one.</p>
-          <form onSubmit={submitForgot} className="mt-5 flex flex-col gap-4">
-            <TextField label="Email" type="email" autoComplete="email" value={email} onChange={setEmail} />
-            <ErrorLine outcome={error} />
-            <button type="submit" aria-disabled={busy} className={primaryClass}>
-              {busy ? "Sending…" : "Send the link"}
-            </button>
-            <button type="button" className={linkClass} onClick={() => go("login")}>
-              Back to log in
-            </button>
-          </form>
-        </>
-      ) : null}
-
-      {screen === "forgot_sent" ? (
-        <>
-          <h2 ref={headingRef} tabIndex={-1} className={titleClass}>
+      {screen === "code" ? (
+        <form onSubmit={submitCode} className="flex flex-col gap-5">
+          <h1 ref={headingRef} tabIndex={-1} className={titleClass}>
             Check your email
-          </h2>
+          </h1>
           <p className={cn(bodyClass, "break-words")}>
-            If {email} has an account, a link is on its way. It works for 30 minutes.
+            We sent a {CODE_LENGTH}-digit code to <strong className="text-ink">{email}</strong>. It works for 10 minutes. Look
+            in spam too.
           </p>
-          <button type="button" className={cn(linkClass, "mt-5")} onClick={() => go("login")}>
-            Back to log in
+          <CodeField inputRef={codeRef} value={code} onChange={setCode} />
+          <ErrorLine outcome={error} />
+          {note ? (
+            <p ref={noteRef} tabIndex={-1} role="status" className="text-sm text-muted-foreground outline-none">
+              {note}
+            </p>
+          ) : null}
+          <button type="submit" aria-disabled={busy} className={primaryClass}>
+            {busy ? "Checking the code…" : "Confirm and log in"}
           </button>
-        </>
-      ) : null}
-
-      {screen === "account" && user ? (
-        <>
-          <h2 ref={headingRef} tabIndex={-1} className={cn(titleClass, "break-words")}>
-            {user.name}
-          </h2>
-          <p className={cn(bodyClass, "break-words")}>{user.email}</p>
-          <p className={bodyClass}>{saveProblem || "Your chats are saved to this account."}</p>
-          <div className="mt-5 flex flex-col gap-3">
-            <ErrorLine outcome={error} />
-            <button type="button" className={primaryClass} onClick={onStart}>
-              Go to my chats
-            </button>
-            <button type="button" aria-disabled={busy} className={secondaryClass} onClick={logOut}>
-              {busy ? "Logging out…" : "Log out"}
-            </button>
-            <button type="button" className={linkClass} onClick={() => go("delete")}>
-              Delete account
-            </button>
-          </div>
-        </>
-      ) : null}
-
-      {screen === "delete" && user ? (
-        <form onSubmit={submitDelete}>
-          <h2 ref={headingRef} tabIndex={-1} className={titleClass}>
-            Delete account
-          </h2>
-          <p className={bodyClass}>This deletes your account and every saved chat. It can&apos;t be undone.</p>
-          <div className="mt-5 flex flex-col gap-4">
-            {user.hasPassword ? (
-              <PasswordField label="Password" autoComplete="current-password" value={deletePassword} onChange={setDeletePassword} />
-            ) : null}
-            <ErrorLine outcome={error} />
-            <button
-              type="submit"
-              aria-disabled={busy}
-              className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-destructive px-4 text-sm font-bold text-white outline-none transition-colors hover:bg-destructive/90 focus-visible:ring-2 focus-visible:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-60"
-            >
-              {busy ? "Deleting…" : "Delete everything"}
-            </button>
-            <button type="button" className={secondaryClass} onClick={() => go("login")}>
-              Keep my account
+          <button type="button" aria-disabled={busy || wait > 0} onClick={askNewCode} className={secondaryClass}>
+            {waitLabel}
+          </button>
+          <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">
+            <button type="button" className={linkClass} onClick={() => go("signup")}>
+              Use a different email
             </button>
           </div>
         </form>
       ) : null}
 
-      <p className="mt-6 border-t pt-4 text-sm text-muted-foreground">
-        No account needed to review a message. If you log in, your chats are saved, encrypted, and you can delete them
-        any time.
-      </p>
+      {screen === "forgot" ? (
+        <form onSubmit={submitForgot} className="flex flex-col gap-5">
+          <h1 ref={headingRef} tabIndex={-1} className={titleClass}>
+            Forgot your password?
+          </h1>
+          <p className={bodyClass}>Type your email and we will send you a code to set a new password.</p>
+          <TextField label="Email" type="email" autoComplete="email" value={email} onChange={setEmail} />
+          <ErrorLine outcome={error}>
+            {error?.code === "not_registered" ? (
+              <Link href="/signup" className={linkClass}>
+                Sign up
+              </Link>
+            ) : null}
+          </ErrorLine>
+          <button type="submit" aria-disabled={busy} className={primaryClass}>
+            {busy ? "Sending the code…" : "Send code"}
+          </button>
+          <button type="button" className={linkClass} onClick={() => go("login")}>
+            Back to log in
+          </button>
+        </form>
+      ) : null}
+
+      {screen === "reset" ? (
+        <form onSubmit={submitReset} className="flex flex-col gap-5">
+          <h1 ref={headingRef} tabIndex={-1} className={titleClass}>
+            Set a new password
+          </h1>
+          <p className={cn(bodyClass, "break-words")}>
+            We sent a {CODE_LENGTH}-digit code to <strong className="text-ink">{email}</strong>. It works for 10 minutes.
+          </p>
+          <CodeField inputRef={codeRef} value={code} onChange={setCode} />
+          <PasswordField
+            label="New password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={setNewPassword}
+            hint={`At least ${MIN_PASSWORD} characters.`}
+          />
+          <ErrorLine outcome={error} />
+          {note ? (
+            <p ref={noteRef} tabIndex={-1} role="status" className="text-sm text-muted-foreground outline-none">
+              {note}
+            </p>
+          ) : null}
+          <button type="submit" aria-disabled={busy} className={primaryClass}>
+            {busy ? "Saving…" : "Change password and log in"}
+          </button>
+          <button type="button" aria-disabled={busy || wait > 0} onClick={askNewCode} className={secondaryClass}>
+            {waitLabel}
+          </button>
+          <button type="button" className={linkClass} onClick={() => go("login")}>
+            Back to log in
+          </button>
+        </form>
+      ) : null}
+    </section>
+  );
+}
+
+/** The 6-digit box: digits only, big and spaced, one-time-code so phones offer the code from the email. */
+function CodeField({
+  inputRef,
+  value,
+  onChange,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  value: string;
+  onChange(value: string): void;
+}) {
+  return (
+    <Field label={`${CODE_LENGTH}-digit code`}>
+      {({ id, describedBy }) => (
+        <input
+          ref={inputRef}
+          id={id}
+          name="code"
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={CODE_LENGTH}
+          required
+          value={value}
+          onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH))}
+          aria-describedby={describedBy}
+          className="min-h-14 w-full rounded-xl border border-[#7f8ca0] bg-background px-3 text-center text-2xl font-semibold tracking-[0.5em] text-ink outline-none transition-shadow placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/50"
+        />
+      )}
+    </Field>
+  );
+}
+
+/** Log in and Sign up, as two buttons. Pressed one is marked, so screen readers say which page it is. */
+function TabRow({ view, onChange }: { view: "login" | "signup"; onChange(next: AuthView): void }) {
+  return (
+    <div role="group" aria-label="Log in or sign up" className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+      <TabButton active={view === "login"} onClick={() => onChange("login")}>
+        Log in
+      </TabButton>
+      <TabButton active={view === "signup"} onClick={() => onChange("signup")}>
+        Sign up
+      </TabButton>
     </div>
   );
 }
@@ -415,8 +446,10 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick(): 
   );
 }
 
-const titleClass = "text-lg font-semibold leading-snug text-ink outline-none";
+const titleClass = "text-xl font-semibold leading-snug text-ink outline-none";
 const bodyClass = "mt-2 text-sm leading-relaxed text-muted-foreground";
+const linkInlineClass =
+  "inline-flex min-h-11 items-center rounded font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
 
 /** The plain message for a password that is too short or too long, or null when it is fine. */
 function passwordProblem(password: string): Failure | null {

@@ -4,6 +4,7 @@
  */
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { APIError, createAuthMiddleware, getIP, getSessionFromCtx } from "better-auth/api";
+import { emailOTP } from "better-auth/plugins/email-otp";
 import { after } from "next/server";
 import { Pool } from "pg";
 import {
@@ -18,26 +19,21 @@ import {
   socialKeys,
   trustedOrigins,
 } from "@/accounts/config";
-import {
-  passwordChangedMail,
-  resetMail,
-  sendEmail,
-  triedToSignUpMail,
-  verificationMail,
-} from "@/accounts/email";
+import { confirmCodeMail, passwordChangedMail, resetCodeMail, sendEmail } from "@/accounts/email";
 import { hit, type Limit } from "@/accounts/limiter";
 import { hashPassword, verifyPassword } from "@/accounts/password";
-import { MAX_NAME, MAX_PASSWORD, MIN_PASSWORD } from "@/lib/account-types";
+import { CODE_LENGTH, MAX_NAME, MAX_PASSWORD, MIN_PASSWORD } from "@/lib/account-types";
 
 // ---- the rules (docs/ACCOUNTS.md, "Rate limits") ----
 
 /** Each visitor, by address. Better Auth counts these. The key is the path. */
 const VISITOR_LIMITS = {
   "/sign-in/email": { window: 60, max: 10 },
-  "/sign-up/email": { window: 600, max: 5 },
-  "/request-password-reset": { window: 600, max: 5 },
-  "/reset-password": { window: 600, max: 10 },
-  "/send-verification-email": { window: 600, max: 3 },
+  "/sign-up/email": { window: 600, max: 10 },
+  "/email-otp/send-verification-otp": { window: 600, max: 5 },
+  "/email-otp/verify-email": { window: 600, max: 20 },
+  "/email-otp/request-password-reset": { window: 600, max: 10 },
+  "/email-otp/reset-password": { window: 600, max: 20 },
   // Better Auth's own default for the paths below is 3 in 10 seconds. The plan says 100 a minute.
   "/sign-in/social": { window: 60, max: 100 },
   "/change-password": { window: 60, max: 100 },
@@ -55,20 +51,17 @@ export const EMAIL_LIMITS = {
   login: { max: 10, windowSeconds: 15 * 60 },
   /** One email, from everywhere. High, or a stranger could lock the owner out with ten wrong tries. */
   loginAnywhere: { max: 100, windowSeconds: 15 * 60 },
-  // As long as a reset link lives, so a stranger who uses up the tries always leaves a working link in the inbox.
-  forgot: { max: 3, windowSeconds: 30 * 60 },
-  /** Emails sent because someone signed up with this email (to its owner, or a new confirmation link). */
-  signUpAgain: { max: 3, windowSeconds: 60 * 60 },
-  /** The same, for one email from everywhere. Higher, or a stranger could use up the owner's emails with three sign-ups. */
-  signUpAgainAnywhere: { max: 10, windowSeconds: 60 * 60 },
-  resend: { max: 3, windowSeconds: 60 * 60 },
 } satisfies Record<string, Limit>;
 
-/** The same words Better Auth uses for "forgot password", so a blocked try looks like any other. */
-const FORGOT_ANSWER = {
-  status: true,
-  message: "If this email exists in our system, check your email for the reset link",
-};
+/**
+ * Codes sent to one email, by our own hook: for this email from this address, and (higher) from everywhere, so a
+ * stranger who uses up the first cannot stop the owner from another address. Sign-up and "send a new code" share one
+ * count, "forgot password" has its own.
+ */
+export const CODE_LIMITS = {
+  here: { max: 5, windowSeconds: 30 * 60 },
+  anywhere: { max: 15, windowSeconds: 30 * 60 },
+} satisfies Record<string, Limit>;
 
 // ---- small helpers ----
 
@@ -102,7 +95,7 @@ async function passwordForDelete(ctx: Parameters<Parameters<typeof createAuthMid
 }
 
 /** The only places a link or a login may end at. Better Auth accepts "/..//other.site" and then sends people there. */
-export const ENDS = ["/", "/auth/done", "/auth/done?window=small", "/auth/done?from=email", "/reset-password"];
+export const ENDS = ["/", "/app", "/auth/done", "/auth/done?window=small"];
 function checkEnds(ctx: { body?: unknown; query?: unknown }): void {
   for (const from of [ctx.body, ctx.query] as (Record<string, unknown> | null | undefined)[]) {
     for (const name of ["callbackURL", "redirectTo", "errorCallbackURL", "newUserCallbackURL"]) {
@@ -136,27 +129,57 @@ export async function forgetUnconfirmed(rows: Rows, email: string): Promise<void
   });
 }
 
-/** Where the visitor's address is read from. The same as in the settings below. */
-const addressOptions = () => ({ advanced: { ipAddress: onVercel() ? { ipAddressHeaders: ["x-vercel-forwarded-for"] } : {} } });
+const tooMany = (retryAfter: number) =>
+  new APIError("TOO_MANY_REQUESTS", { message: "Too many requests. Please try again later." }, { "X-Retry-After": String(retryAfter) });
+
+const codeError = (code: "INVALID_OTP" | "EMAIL_TAKEN" | "EMAIL_NOT_REGISTERED") =>
+  new APIError("BAD_REQUEST", { code, message: code });
+
+type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
 /**
- * May one more email go out because someone signed up with this email? Counted for this email from this address, and
- * (higher) from everywhere, so a stranger who uses up the first cannot stop the owner from another address.
+ * May one more code go out to this email? Counted for this email from this address, and (higher) from everywhere.
+ * Over a limit the answer is 429, never a pretend "sent".
  */
-async function mayMail(email: string, request?: Request): Promise<boolean> {
-  const address = (request && getIP(request, addressOptions())) || "unknown";
-  const here = await hit(`signup-again:${normalise(email)}|${address}`, EMAIL_LIMITS.signUpAgain);
-  return here.allowed && (await hit(`signup-again:${normalise(email)}`, EMAIL_LIMITS.signUpAgainAnywhere)).allowed;
+async function countCode(ctx: HookContext, kind: "confirm" | "forgot", email: string): Promise<void> {
+  const address = (ctx.request && getIP(ctx.request, ctx.context.options)) || "unknown";
+  const here = await hit(`code-${kind}:${email}|${address}`, CODE_LIMITS.here);
+  const result = here.allowed ? await hit(`code-${kind}:${email}`, CODE_LIMITS.anywhere) : here;
+  if (!result.allowed) throw tooMany(result.retryAfter);
 }
 
-/** Per-email limits. Runs before Better Auth's own code for these four paths. */
+/**
+ * The code only confirms an account together with ITS password. Otherwise a stranger who signs up again with the
+ * victim's email (which replaces the victim's unconfirmed account) would get an account confirmed with the stranger's
+ * password by the victim's own code. Checked BEFORE the code is used up. Every failure looks like a wrong code.
+ */
+async function checkPasswordOfUnconfirmed(ctx: HookContext, email: string, password: unknown): Promise<void> {
+  const found = await ctx.context.internalAdapter.findUserByEmail(email);
+  const user = found?.user;
+  let right = false;
+  if (user && !user.emailVerified && typeof password === "string" && password) {
+    const accounts = await ctx.context.internalAdapter.findAccounts(user.id);
+    const hash = accounts.find((account) => account.providerId === "credential")?.password;
+    right = typeof hash === "string" && (await verifyPassword({ hash, password }));
+  }
+  if (!right) throw codeError("INVALID_OTP");
+}
+
+const PATHS_WITH_EMAIL = new Set([
+  "/sign-in/email",
+  "/sign-up/email",
+  "/email-otp/send-verification-otp",
+  "/email-otp/verify-email",
+  "/email-otp/request-password-reset",
+  "/email-otp/reset-password",
+]);
+
+/** Per-email limits and checks. Runs before Better Auth's own code for these paths. */
 export const emailHook = createAuthMiddleware(async (ctx) => {
   const path = ctx.path;
   checkEnds(ctx);
   if (path === "/delete-user") return passwordForDelete(ctx);
-  if (path !== "/sign-in/email" && path !== "/sign-up/email" && path !== "/request-password-reset" && path !== "/send-verification-email") {
-    return;
-  }
+  if (!PATHS_WITH_EMAIL.has(path)) return;
   const body = ctx.body as { email?: unknown } | null | undefined;
   if (typeof body?.email !== "string") return;
   // Trim and lower case first, so "A@x.com " and "a@x.com" are one person for the limits and for the lookup.
@@ -168,22 +191,13 @@ export const emailHook = createAuthMiddleware(async (ctx) => {
     const address = (ctx.request && getIP(ctx.request, ctx.context.options)) || "unknown";
     const here = await hit(`login-email:${email}|${address}`, EMAIL_LIMITS.login);
     const result = here.allowed ? await hit(`login-email:${email}`, EMAIL_LIMITS.loginAnywhere) : here;
-    if (!result.allowed) {
-      throw new APIError(
-        "TOO_MANY_REQUESTS",
-        { message: "Too many requests. Please try again later." },
-        { "X-Retry-After": String(result.retryAfter) },
-      );
-    }
+    if (!result.allowed) throw tooMany(result.retryAfter);
   } else if (path === "/sign-up/email") {
     // A name or a picture of any size would be stored before anyone confirmed the email.
     const { name, image } = body as { name?: unknown; image?: unknown };
     if (image !== undefined || (typeof name === "string" && name.length > MAX_NAME)) {
       throw new APIError("BAD_REQUEST", { code: "INVALID_NAME", message: "That name is too long." });
     }
-    // An account nobody ever confirmed belongs to nobody. The newest sign-up replaces it, with its own password, and
-    // the older links stop working. Otherwise a stranger who signed up first would share the account.
-    // Only for a sign-up that can work: Better Auth refuses the others, and a refused one must not delete anything.
     const { password } = body as { password?: unknown };
     const canWork =
       emailCanBeSent() &&
@@ -191,15 +205,29 @@ export const emailHook = createAuthMiddleware(async (ctx) => {
       typeof password === "string" &&
       password.length >= MIN_PASSWORD &&
       password.length <= MAX_PASSWORD;
-    if (canWork) await forgetUnconfirmed(ctx.context.adapter, email);
-  } else if (path === "/request-password-reset") {
-    // Over the limit: answer exactly like success, and send nothing.
-    const result = await hit(`forgot-email:${email}`, EMAIL_LIMITS.forgot);
-    if (!result.allowed) return ctx.json(FORGOT_ANSWER);
-  } else if (path === "/send-verification-email") {
-    const address = (ctx.request && getIP(ctx.request, ctx.context.options)) || "unknown";
-    const result = await hit(`resend-email:${email}|${address}`, EMAIL_LIMITS.resend);
-    if (!result.allowed) return ctx.json({ status: true });
+    if (canWork) {
+      // An email that is confirmed belongs to its owner (the owner asked for this to be said plainly).
+      const found = await ctx.context.internalAdapter.findUserByEmail(email);
+      if (found?.user.emailVerified) throw codeError("EMAIL_TAKEN");
+      await countCode(ctx, "confirm", email);
+      // An account nobody ever confirmed belongs to nobody. The newest sign-up replaces it, with its own password, and
+      // the older code stops working. Only for a sign-up that can work: a refused one must not delete anything.
+      await forgetUnconfirmed(ctx.context.adapter, email);
+    }
+  } else if (path === "/email-otp/send-verification-otp") {
+    // Only "send a new sign-up code", and only to an account nobody has confirmed yet.
+    if ((body as { type?: unknown }).type !== "email-verification") {
+      throw new APIError("BAD_REQUEST", { code: "INVALID_TYPE", message: "Invalid type" });
+    }
+    await countCode(ctx, "confirm", email);
+    const found = await ctx.context.internalAdapter.findUserByEmail(email);
+    if (!found || found.user.emailVerified) return ctx.json({ success: true });
+  } else if (path === "/email-otp/verify-email") {
+    await checkPasswordOfUnconfirmed(ctx, email, (body as { password?: unknown }).password);
+  } else if (path === "/email-otp/request-password-reset") {
+    await countCode(ctx, "forgot", email);
+    // The owner asked for a plain answer for an email nobody registered.
+    if (!(await ctx.context.internalAdapter.findUserByEmail(email))) throw codeError("EMAIL_NOT_REGISTERED");
   }
   return { context: { body: { ...body, email } } };
 });
@@ -220,6 +248,16 @@ export function buildOptions(pool: Pool) {
     telemetry: { enabled: false },
     // The app uses none of these. Each one is a way in for someone with a stolen or logged-out session.
     disabledPaths: [
+      // Codes replace links, and the other ways in by code are not used.
+      "/request-password-reset",
+      "/reset-password",
+      "/verify-email",
+      "/send-verification-email",
+      "/sign-in/email-otp",
+      "/email-otp/check-verification-otp",
+      "/forget-password/email-otp",
+      "/email-otp/request-email-change",
+      "/email-otp/change-email",
       "/update-user",
       "/update-session",
       "/change-email",
@@ -252,40 +290,18 @@ export function buildOptions(pool: Pool) {
       requireEmailVerification: true,
       minPasswordLength: MIN_PASSWORD,
       maxPasswordLength: MAX_PASSWORD,
-      resetPasswordTokenExpiresIn: 30 * 60,
       revokeSessionsOnPasswordReset: true,
       password: { hash: hashPassword, verify: verifyPassword },
-      sendResetPassword: async ({ user, url }: { user: { name?: string | null; email: string }; url: string }) => {
-        await sendEmail(resetMail(user, url));
-      },
-      onPasswordReset: async ({ user }: { user: { id: string; name?: string | null; email: string } }) => {
-        // Other reset links that are still out stop working too.
-        const { adapter } = await getAuth().$context;
-        await adapter.deleteMany({ model: "verification", where: [{ field: "value", value: user.id }] });
-        inBackground(sendEmail(passwordChangedMail(user)));
-      },
-      // With requireEmailVerification, signing up with an existing email looks like success. The owner is told.
-      onExistingUserSignUp: async ({ user }: { user: { name?: string | null; email: string; emailVerified?: boolean } }, request?: Request) => {
-        if (await mayMail(user.email, request)) {
-          await sendEmail(triedToSignUpMail(user));
-        }
+      onPasswordReset: async ({ user }: { user: { name?: string | null; email: string } }) => {
+        inBackground(sendEmail(passwordChangedMail(user), "password changed"));
       },
     },
     emailVerification: {
       sendOnSignUp: true,
-      // The link only confirms the email. Logging in by it would log a browser into the account of whoever sent the link.
-      autoSignInAfterVerification: false,
-      expiresIn: 60 * 60,
-      sendVerificationEmail: async ({ user, url }: { user: { name?: string | null; email: string }; url: string }, request?: Request) => {
-        // Not awaited: waiting for the mail server would show that an unconfirmed account exists.
-        // Signing up again and again with one email would send its owner a link each time, so these are counted too.
-        const send = async () => {
-          if (await mayMail(user.email, request)) {
-            await sendEmail(verificationMail(user, url));
-          }
-        };
-        inBackground(send());
-      },
+      // A login with the right password and an unconfirmed email sends a new code (then answers "not verified").
+      sendOnSignIn: true,
+      // Safe now that no link can confirm an account: the code needs the account's own password (see emailHook).
+      autoSignInAfterVerification: true,
     },
 
     socialProviders: {
@@ -372,6 +388,29 @@ export function buildOptions(pool: Pool) {
       ipAddress: onVercel() ? { ipAddressHeaders: ["x-vercel-forwarded-for"] } : {},
     },
     hooks: { before: emailHook },
+    plugins: [
+      emailOTP({
+        otpLength: CODE_LENGTH,
+        expiresIn: 10 * 60,
+        allowedAttempts: 5,
+        storeOTP: "hashed",
+        disableSignUp: true,
+        overrideDefaultEmailVerification: true,
+        // Our limits are in VISITOR_LIMITS (customRules win over the plugin's own).
+        sendVerificationOTP: async ({ email, otp, type }, ctx) => {
+          if (type !== "email-verification" && type !== "forget-password") return;
+          const found = await ctx?.context.internalAdapter.findUserByEmail(email).catch(() => null);
+          const person = { name: found?.user.name, email };
+          if (type === "email-verification") {
+            // A last stop for codes sent by a login (which the hook does not count).
+            if (!(await hit(`code-sent:${normalise(email)}`, CODE_LIMITS.anywhere)).allowed) return;
+            await sendEmail(confirmCodeMail(person, otp), "confirm code");
+          } else {
+            await sendEmail(resetCodeMail(person, otp), "reset code");
+          }
+        },
+      }),
+    ],
   } satisfies BetterAuthOptions;
   return options;
 }
@@ -386,7 +425,7 @@ interface Instance {
   /** Changes when a key changes, so a new .env.local on a laptop is picked up. */
   signature: string;
   /** The settings it was made from. In development a changed file means new settings, so a new instance. */
-  build: typeof buildOptions;
+  build: string;
   pool: Pool;
   auth: Auth;
 }
@@ -404,8 +443,13 @@ function instance(): Instance {
   if (!accountsReady()) throw new Error("Accounts are not set up.");
   const current = holder[STORE];
   const now = signature();
-  if (current && current.signature === now && current.build === buildOptions) return current;
-  void current?.pool.end().catch(() => {});
+  // Compares the source text (without the bundler's names and numbers), not the function itself. In development the
+  // pages and the API routes are separate bundles, each with its own copy of this file. They must share one instance,
+  // or they close each other's pool.
+  const build = String(buildOptions).replace(/__TURBOPACK__[\w$]*/g, "").replace(/\d+/g, "");
+  if (current && current.signature === now && current.build === build) return current;
+  // A little later, so a request that is still using the old pool can finish.
+  if (current) setTimeout(() => void current.pool.end().catch(() => {}), 60_000).unref();
 
   const pool = new Pool({
     connectionString: databaseUrl(),
@@ -415,7 +459,7 @@ function instance(): Instance {
   });
   // An idle connection dropped by the database must not crash the server.
   pool.on("error", () => console.error("[auth] A database connection was dropped."));
-  const made: Instance = { signature: now, build: buildOptions, pool, auth: createAuth(pool) };
+  const made: Instance = { signature: now, build, pool, auth: createAuth(pool) };
   holder[STORE] = made;
   return made;
 }
@@ -429,7 +473,7 @@ export const getPool = (): Pool => instance().pool;
  * working at once. null for no login and for a bad cookie. THROWS when the database cannot be reached: "I can't tell"
  * is not "logged out", and the screen would stop saving if it were told so.
  */
-export async function getSessionUser(request: Request): Promise<{ id: string } | null> {
+export async function getSessionUser(request: Pick<Request, "headers">): Promise<{ id: string } | null> {
   if (!accountsReady()) return null;
   const session = await getAuth().api.getSession({
     headers: request.headers,

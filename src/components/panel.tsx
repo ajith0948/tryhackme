@@ -9,8 +9,8 @@ interface PanelProps {
   tone: "blue" | "green";
   title: string;
   subtitle: string;
-  /** Small decorative label on the right, like "01 / INPUT". */
-  step: string;
+  /** Optional small label on the right. Not used any more; left out for a calm page. */
+  step?: string;
   className?: string;
   children: ReactNode;
 }
@@ -37,9 +37,11 @@ export function Panel({ id, icon: Icon, tone, title, subtitle, step, className, 
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
         </div>
-        <span aria-hidden="true" className="ml-auto hidden shrink-0 text-sm font-bold tracking-[0.1em] whitespace-nowrap text-[#8c99ad] xl:block">
-          {step}
-        </span>
+        {step && (
+          <span aria-hidden="true" className="ml-auto hidden shrink-0 text-sm font-bold tracking-[0.1em] whitespace-nowrap text-[#8c99ad] xl:block">
+            {step}
+          </span>
+        )}
       </div>
       {children}
     </section>
