@@ -1,6 +1,6 @@
 /** The local mode: Qwen through Ollama, so no text leaves this computer. */
 import type { Sentence } from "../text";
-import { JSON_SCHEMA, SYSTEM_PROMPT, userPrompt } from "./prompt";
+import { JSON_SCHEMA, systemPrompt, userPrompt } from "./prompt";
 
 const URL = "http://127.0.0.1:11434/api/chat";
 const MODEL = "qwen2.5:7b";
@@ -16,7 +16,7 @@ export async function proposeWithOllama(sentences: Sentence[]): Promise<unknown>
       format: JSON_SCHEMA,
       options: { temperature: 0, num_ctx: 8192 },
       messages: [
-        { role: "system", content: SYSTEM_PROMPT },
+        { role: "system", content: systemPrompt(sentences) },
         { role: "user", content: userPrompt(sentences) },
       ],
     }),

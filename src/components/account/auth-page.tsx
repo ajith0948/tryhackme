@@ -3,6 +3,7 @@ import { CircleCheck } from "lucide-react";
 import { Brand } from "@/components/brand";
 import type { LoginMethods } from "@/lib/account-types";
 import { LoginCard } from "./login-card";
+import { TryWithout } from "./try-without";
 
 const TICKS = [
   "See what is Confirmed, Unclear and Missing, with the client's own words.",
@@ -35,7 +36,8 @@ export function AuthPage({ methods, initialView }: { methods: LoginMethods; init
           </ul>
         </aside>
 
-        <div className="mx-auto w-full max-w-md">
+        <div className="mx-auto flex w-full max-w-md flex-col gap-4">
+          <TryWithout demoOn={methods.email} />
           <LoginCard methods={methods} initialView={initialView} />
         </div>
       </main>

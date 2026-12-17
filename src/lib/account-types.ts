@@ -54,3 +54,13 @@ export const MIN_PASSWORD = 10;
 export const MAX_PASSWORD = 128;
 /** The longest name sign-up takes. The screen cuts to it, and the server refuses more. */
 export const MAX_NAME = 100;
+
+/**
+ * The shared demo account, so judges and visitors can try a logged-in BriefReady without an email code. Its login is
+ * shown on the site on purpose. It cannot be deleted and its password cannot be reset (auth.ts), and it keeps only its
+ * newest MAX_CHATS chats (chat-store.ts). Made by `npm run demo:setup`.
+ */
+export const DEMO_ACCOUNT = { name: "Demo", email: "demo@example.com", password: "briefready-demo" } as const;
+
+export const isDemoEmail = (email: string | null | undefined): boolean =>
+  typeof email === "string" && email.trim().toLowerCase() === DEMO_ACCOUNT.email;

@@ -6,6 +6,8 @@ export interface Sentence {
   text: string;
   start: number;
   end: number;
+  /** Set only in a pasted chat, for the freelancer's own sentences. */
+  by?: "freelancer";
 }
 
 const SENTENCE_END = /[.!?](?=\s|$)|\r\n|[\r\n\u2028\u2029]/g;

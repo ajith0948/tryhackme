@@ -9,6 +9,7 @@ import { ChatList, chatRowId } from "@/components/chat-list";
 import { DeleteAccountDialog } from "@/components/account/delete-account-dialog";
 import { ProfileMenu } from "@/components/account/profile-menu";
 import { ReviewApp } from "@/components/review-app";
+import { GuestNote } from "@/components/account/guest-note";
 import { SaveNote, saveProblem } from "@/components/save-note";
 import { chatTitle, type Chat } from "@/lib/chats";
 import { newId } from "@/lib/draft";
@@ -19,9 +20,12 @@ import { useSavedChats } from "@/lib/use-saved-chats";
 /** How long "Chat deleted" stays, so there is time to press Undo. */
 const UNDO_MS = 8000;
 
-/** The ChatGPT-like app: a sidebar with the chats and the profile, and one centred column for the review. Logged in only. */
-export function AppShell() {
-  const account = useAccount(true);
+/**
+ * The ChatGPT-like app: a sidebar with the chats and the profile, and one centred column for the review.
+ * `guest`: nobody is logged in. The review works the same, but the chats stay in this tab only.
+ */
+export function AppShell({ guest = false }: { guest?: boolean }) {
+  const account = useAccount(!guest);
   const { chats, active, dispatch, send, state } = useChats();
   const userId = account.user?.id ?? null;
   const { status: saveStatus, saveNow } = useSavedChats({ userId, state, dispatch });
@@ -37,8 +41,8 @@ export function AppShell() {
   // Logged out in another tab: the chats must leave the screen. Only the server can say so (a failed check keeps the person).
   const { loading, user, refresh } = account;
   useEffect(() => {
-    if (!loading && user === null && !leaving.current) window.location.replace("/login");
-  }, [loading, user]);
+    if (!guest && !loading && user === null && !leaving.current) window.location.replace("/login");
+  }, [guest, loading, user]);
 
   // A save was refused because the login is gone. Ask who is logged in: nobody, and then the chats leave the screen.
   useEffect(() => {
@@ -135,10 +139,16 @@ export function AppShell() {
         onDelete={deleteChat}
       />
       <div className="mt-4 shrink-0 border-t pt-4">
-        <SaveNote status={saveStatus} className="px-2" />
-        <div className="mt-3">
-          <ProfileMenu account={account} onLogOut={logOut} onDelete={() => setDeleting(true)} />
-        </div>
+        {guest ? (
+          <GuestNote />
+        ) : (
+          <>
+            <SaveNote status={saveStatus} className="px-2" />
+            <div className="mt-3">
+              <ProfileMenu account={account} onLogOut={logOut} onDelete={() => setDeleting(true)} />
+            </div>
+          </>
+        )}
       </div>
     </>
   );
@@ -170,7 +180,7 @@ export function AppShell() {
           </header>
 
           <main ref={main} tabIndex={-1} className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 outline-none md:py-12">
-            <ReviewApp key={active.id} chat={active} dispatch={dispatch} send={send} focusPaste={focusPaste} loggedIn />
+            <ReviewApp key={active.id} chat={active} dispatch={dispatch} send={send} focusPaste={focusPaste} loggedIn={!guest} />
           </main>
         </div>
 

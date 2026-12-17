@@ -1,0 +1,88 @@
+
+> briefready@0.1.0 round3
+> tsx --env-file-if-exists=.env.local scripts/round3.ts replies
+
+
+r01  reply: "Budget is 25,000 rupees. We need it by 15 January. I will send the photos and menu text."
+     Confirmed deliverable       "website"
+     Confirmed purpose           "online ordering"
+     Confirmed deadline          "15 January"  (reply)
+     Confirmed content           "I will send the photos and menu text"  (reply)
+     Confirmed budget            "25,000 rupees"  (reply)
+
+r02  reply: "3 options to start. Blue and white colours. Budget 5000."
+     Confirmed deliverable       "logo"
+     Confirmed deliverable       "3 options"  (reply)
+     Confirmed look              "Blue and white"  (reply)
+     Confirmed budget            "5000"  (reply)
+     MISSED    size
+
+r03  reply: "Bookings will be free, no online payment. My daughter will update the class timings. 5 pages: Home, Classes, Timetable, About, Contact."
+     Confirmed deliverable       "site"
+     Confirmed purpose           "booking"
+     Confirmed booking-payment   "no online payment"  (reply)
+     Confirmed booking-timetable "My daughter will update the class timings"  (reply)
+     Confirmed size              "5 pages: Home, Classes, Timetable, About, Contact"  (reply)
+
+r04  reply: "Payment UPI se hoga aur home delivery karenge. Budget 30,000 hai. Deadline 10 February."
+     Confirmed deliverable       "website"
+     Confirmed purpose           "online order"
+     Confirmed ordering-payment  "UPI"  (reply)
+     Confirmed ordering-delivery "home delivery"  (reply)
+     Confirmed deadline          "10 February"  (reply)
+     Confirmed budget            "30,000"  (reply)
+
+r05  reply: "I already have the domain priya-clicks.in and hosting on Hostinger. It is done when the gallery loads fast on mobile."
+     Confirmed deliverable       "portfolio website"
+     Confirmed done              "gallery loads"  (reply)
+     Confirmed hosting           "priya-clicks.in"  (reply)
+     Confirmed hosting           "Hostinger"  (reply)
+
+r06  reply: "ok"
+     Confirmed deliverable       "website"
+
+r07  reply: "12 posts a month. First batch by 1 March. Budget 8,000 a month. We will give the photos."
+     Confirmed deliverable       "instagram posts"
+     Confirmed size              "12 posts a month"  (reply)
+     Confirmed deadline          "1 March"  (reply)
+     Confirmed content           "We will give the photos"  (reply)
+     Confirmed budget            "8,000 a month"  (reply)
+
+r08  reply: "Budget 15,000 irukku. Photos naan anuppuren. Pongal kulla venum."
+     Confirmed deliverable       "website"
+     Confirmed content           "Photos naan anuppuren"  (reply)
+     Confirmed budget            "15,000"  (reply)
+     Confirmed other             "tailoring shop"
+
+r09  reply: "Yes, add the blog. I will write the blog posts myself. Deadline 31 January."
+     Confirmed deliverable       "website"
+     Confirmed blog-who          "I will write the blog posts myself"  (reply)
+     Confirmed deadline          "31 January"  (reply)
+     Confirmed other             "CA firm"
+     Confirmed other             "blog"  (reply)
+
+r10  reply: "Around 50k, not sure. Sometime next month is fine."
+     Confirmed deliverable       "app"
+
+r11  reply: "One page only. It must be live by 3 January. Colours: black and gold. 10,000 rupees."
+     Confirmed deliverable       "landing page"
+     Confirmed purpose           "course launch"
+     Confirmed size              "One page only"  (reply)
+     Confirmed deadline          "3 January"  (reply)
+     Confirmed look              "black and gold"  (reply)
+     Confirmed budget            "10,000 rupees"  (reply)
+
+r12  reply: "Cash on delivery and UPI both. Only pickup, no delivery. My manager will update the menu prices."
+     Confirmed deliverable       "Restaurant website"
+     Confirmed purpose           "online ordering"
+     Confirmed ordering-payment  "Cash on delivery and UPI both"  (reply)
+     Confirmed ordering-delivery "Only pickup"  (reply)
+     Confirmed ordering-delivery "no delivery"  (reply)
+     Confirmed ordering-upkeep   "My manager will update the menu prices"  (reply)
+
+--- Improvement 1: proof chain ---
+Cases counted: 12 of 12
+Confirmed points from the reply: 33
+Confirmed without an exact quote: 0
+Answered decisions picked up: 97% (29/30)
+PASS

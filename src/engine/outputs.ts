@@ -12,6 +12,7 @@ import {
   type ChecklistItem,
   type DecisionId,
   type Point,
+  type Proposal,
   type Question,
   type Receipt,
   type ReviewResult,
@@ -366,21 +367,54 @@ function questionsFor(s: Study, d: DecisionId): Ask[] {
   }
 }
 
+const ONLY_YOU_SAID = "Only you mentioned this. The client has not confirmed it.";
+
+/** "I suggested "5 pages". " before a question about a decision the freelancer suggested something for. */
+export const suggestedPrefix = (quotes: string[]) => `I suggested ${listed(quotes.map((q) => `"${oneLine(q)}"`))}. `;
+
 export function buildResult(input: {
   original: string;
+  /**
+   * Round 3, pasted chats: the same text with everyone but the client blanked out (same length). The brief and the
+   * questions are worked out from this. Defaults to `original`.
+   */
+  read?: string;
   mode: "full" | "quick";
   notice: string | null;
   receipt: Receipt | null;
   /** Confirmed and Unclear, in any order. */
   points: Point[];
+  /** Round 3, pasted chats only. Set `chat` and `proposals` together. */
+  chat?: { client: string; speakers: string[] };
+  /** The freelancer's suggestions, checked against the freelancer's own words. Their `settled` is worked out here. */
+  proposals?: Omit<Proposal, "id" | "settled">[];
 }): ReviewResult {
   const { original, mode, notice, receipt } = input;
-  const s = study(original, asFeatures(input.points));
+  const s = study(input.read ?? original, asFeatures(input.points));
   const missing = missingPoints(s, mode);
 
   const confirmed = [...s.confirmed, ...s.exclusions].sort(inOrder);
-  const points = [...confirmed, ...s.unclear, ...missing].map((p, i) => ({ ...p, id: `p${i + 1}` }));
-  const questions = DECISION_IDS.flatMap((d) => questionsFor(s, d)).map((q, i) => ({ id: `q${i + 1}`, ...q }));
+  const proposals: Proposal[] | undefined = input.proposals
+    ?.slice()
+    .sort((a, b) => a.quote.start - b.quote.start)
+    .map((p, i) => ({ ...p, id: `s${i + 1}`, settled: s.settled(p.decision) }));
+
+  // In a chat, a Missing decision that only the freelancer talked about says so.
+  const onlyYou = new Set((proposals ?? []).filter((p) => !p.settled).map((p) => p.decision));
+  const missingShown = missing.map((p) => (onlyYou.has(p.decision) ? { ...p, reason: ONLY_YOU_SAID } : p));
+  const points = [...confirmed, ...s.unclear, ...missingShown].map((p, i) => ({ ...p, id: `p${i + 1}` }));
+
+  // A question about a decision the freelancer suggested something for says what they suggested, once.
+  const prefixed = new Set<DecisionId>();
+  const withSuggestion = (q: Ask): Ask => {
+    const open = (proposals ?? []).filter((p) => !p.settled && q.decisions.includes(p.decision) && !prefixed.has(p.decision));
+    if (open.length === 0) return q;
+    for (const p of open) prefixed.add(p.decision);
+    return { ...q, text: suggestedPrefix(open.map((p) => p.quote.text)) + q.text };
+  };
+  const questions = DECISION_IDS.flatMap((d) => questionsFor(s, d))
+    .map(withSuggestion)
+    .map((q, i) => ({ id: `q${i + 1}`, ...q }));
 
   return {
     mode,
@@ -394,5 +428,6 @@ export function buildResult(input: {
     checklist: buildChecklist(s),
     questions: questions.slice(0, MAX_QUESTIONS),
     moreQuestions: questions.slice(MAX_QUESTIONS),
+    ...(input.chat && proposals ? { chat: input.chat, proposals } : {}),
   };
 }

@@ -17,7 +17,7 @@ describe.skipIf(!url)("the chat table", () => {
     await admin.end();
     pool = new Pool({ connectionString: url, max: 10, options: `-c search_path=${schema}` });
     // The same SQL as docs/ACCOUNTS.md, with a minimal "user" table in front of it.
-    await pool.query(`CREATE TABLE "user" (id text PRIMARY KEY)`);
+    await pool.query(`CREATE TABLE "user" (id text PRIMARY KEY, email text)`);
     await pool.query(`CREATE TABLE IF NOT EXISTS chat (
       user_id    text        NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
       id         text        NOT NULL,

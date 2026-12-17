@@ -15,14 +15,28 @@ interface PasteBoxProps {
   autoFocus?: boolean;
   /** Logged in: chats are stored, so the privacy note says so. */
   saved?: boolean;
+  /** Round 3: in a pasted chat, the name picked as the client. Null: the first name. */
+  client?: string | null;
+  onClientChange?(client: string): void;
 }
 
 /** The New chat page: a heading, one composer box with the Review button inside, then the instant warnings and samples. */
-export function PasteBox({ text, onChange, onReview, autoFocus = false, saved = true }: PasteBoxProps) {
+export function PasteBox({
+  text,
+  onChange,
+  onReview,
+  autoFocus = false,
+  saved = true,
+  client = null,
+  onClientChange,
+}: PasteBoxProps) {
   const scan = quickScan(text);
+  const speakers = scan.speakers ?? [];
+  const isChat = scan.looksLikeThread && speakers.length > 0;
+  const chosen = speakers.find((name) => name === client) ?? speakers[0];
   const empty = text.trim() === "";
   const tooLong = text.length > MAX_CHARS;
-  const canReview = !empty && !tooLong && !scan.looksLikeThread && scan.looksLikeProject;
+  const canReview = !empty && !tooLong && (isChat || (!scan.looksLikeThread && scan.looksLikeProject));
   // Each word once, in the client's first spelling of it.
   const vagueWords = [...new Map(scan.vague.map((hit) => [hit.word.toLowerCase(), hit.word])).values()];
 
@@ -83,10 +97,10 @@ export function PasteBox({ text, onChange, onReview, autoFocus = false, saved = 
             ))}
           </p>
         )}
-        {scan.looksLikeThread && (
+        {scan.looksLikeThread && !isChat && (
           <p className="text-unclear">
-            This looks like a chat. For now, paste only the client&apos;s messages, so your own words are never mistaken for
-            theirs.
+            This looks like a chat, but we can&apos;t tell who wrote which line. Paste a WhatsApp export, or put each
+            message on its own line as &quot;Name: message&quot;.
           </p>
         )}
         {!empty && !scan.looksLikeThread && !scan.looksLikeProject && (
@@ -94,6 +108,37 @@ export function PasteBox({ text, onChange, onReview, autoFocus = false, saved = 
         )}
         {tooLong && <p className="text-destructive">Trim this to the request itself.</p>}
       </div>
+
+      {isChat && (
+        <fieldset className="animate-fade-up space-y-2 rounded-2xl border bg-card px-4 py-3" aria-describedby="client-pick-note">
+          <legend className="px-1 text-sm font-semibold text-ink">This is a chat. Who is the client?</legend>
+          <div className="flex flex-wrap gap-2">
+            {speakers.map((name) => (
+              <label
+                key={name}
+                className={cn(
+                  "flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-medium outline-none transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                  name === chosen ? "border-brand bg-brand-soft text-primary" : "bg-card text-ink hover:bg-brand-soft",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="chat-client"
+                  value={name}
+                  checked={name === chosen}
+                  onChange={() => onClientChange?.(name)}
+                  className="sr-only"
+                />
+                {name}
+              </label>
+            ))}
+          </div>
+          <p id="client-pick-note" className="text-xs leading-relaxed text-muted-foreground">
+            Only the client&apos;s own words can confirm anything. What everyone else wrote shows as &quot;You
+            proposed&quot;, and a bare &quot;ok&quot; confirms nothing.
+          </p>
+        </fieldset>
+      )}
 
       <div className="space-y-2">
         <p className="text-sm font-medium text-ink">No message handy? Try a sample:</p>

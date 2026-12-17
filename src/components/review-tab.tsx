@@ -1,7 +1,7 @@
 "use client";
 
-import { CircleCheck } from "lucide-react";
-import type { Label, Point } from "@/contract";
+import { CircleCheck, MessageSquareQuote } from "lucide-react";
+import type { Label, Point, Proposal } from "@/contract";
 import { CATEGORY_LABEL, exclusionPrefix } from "@/lib/highlight";
 import { LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,8 @@ interface ReviewTabProps {
   answeredIds?: ReadonlySet<string>;
   flashPointId: string | null;
   onQuoteClick(point: Point): void;
+  /** Round 3, pasted chats: what the user (the freelancer) suggested. Never facts. */
+  proposals?: Proposal[];
 }
 
 const GROUPS: Label[] = ["confirmed", "unclear", "missing"];
@@ -26,7 +28,14 @@ const BAR: Record<Label, string> = {
   missing: "border-l-missing",
 };
 
-export function ReviewTab({ points, highlightedIds, answeredIds = NONE, flashPointId, onQuoteClick }: ReviewTabProps) {
+export function ReviewTab({
+  points,
+  highlightedIds,
+  answeredIds = NONE,
+  flashPointId,
+  onQuoteClick,
+  proposals = [],
+}: ReviewTabProps) {
   return (
     <div className="space-y-7 pt-1">
       {GROUPS.map((label) => {
@@ -60,7 +69,47 @@ export function ReviewTab({ points, highlightedIds, answeredIds = NONE, flashPoi
           </section>
         );
       })}
+      {proposals.length > 0 && <YouProposed proposals={proposals} />}
     </div>
+  );
+}
+
+/** Round 3: the user's own suggestions in a pasted chat. Shown apart, because only the client's words are facts. */
+function YouProposed({ proposals }: { proposals: Proposal[] }) {
+  const open = proposals.filter((p) => !p.settled).length;
+  return (
+    <section aria-labelledby="group-proposed" className="space-y-3">
+      <h3 id="group-proposed" className="flex items-center gap-2 text-base font-semibold text-ink">
+        <MessageSquareQuote aria-hidden="true" className="size-5 text-brand" />
+        You proposed
+        <span aria-hidden="true" className="rounded-xl bg-brand-soft px-2.5 py-0.5 text-sm font-semibold tabular-nums text-primary">
+          {proposals.length}
+        </span>
+      </h3>
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        Your own words in the chat. They never count as agreed. {open > 0 ? "The questions ask the client to confirm the ones still open." : "The client's own words settled each of these."}
+      </p>
+      <ul className="space-y-3">
+        {proposals.map((p) => (
+          <li key={p.id} className="rounded-xl border border-dashed bg-card p-3.5 sm:p-4">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h4 className="min-w-0 text-base font-semibold break-words text-ink">{p.title}</h4>
+              <span
+                className={cn(
+                  "rounded-xl px-2.5 py-0.5 text-sm font-semibold",
+                  p.settled ? "bg-confirmed-bg text-confirmed" : "bg-unclear-bg text-unclear",
+                )}
+              >
+                {p.settled ? "Client confirmed this topic" : "Not confirmed by the client"}
+              </span>
+            </div>
+            <p className="mt-2 rounded-lg border-l-4 border-l-brand bg-panel/70 px-3 py-2 text-sm leading-relaxed break-words text-ink">
+              “{p.quote.text}”
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -1,0 +1,73 @@
+[
+  {
+    "id": "c01",
+    "client": "Meena",
+    "mustNot": [
+      "size",
+      "budget",
+      "deadline"
+    ],
+    "text": "12/12/26, 7:02 pm - Meena: Hi, I need a website for my bakery\n12/12/26, 7:03 pm - Ravi: Sure. 5 pages for 20,000 rupees, ready by 20 January?\n12/12/26, 7:05 pm - Meena: ok"
+  },
+  {
+    "id": "c02",
+    "client": "Client",
+    "mustNot": [
+      "size",
+      "look"
+    ],
+    "text": "Client: I need a logo for my shop\nMe: I'll do 3 options in blue and gold\nClient: haan theek hai\nMe: Great, starting today"
+  },
+  {
+    "id": "c03",
+    "client": "Arjun",
+    "mustNot": [
+      "hosting"
+    ],
+    "text": "[14/12/26, 10:01:05 AM] Arjun: need a site for my gym, with class booking\n[14/12/26, 10:02:40 AM] Kavya: Should bookings be paid online with Razorpay?\n[14/12/26, 10:05:12 AM] Arjun: No, bookings are free\n[14/12/26, 10:06:00 AM] Kavya: I'll host it on Hostinger, 3000 rupees a year.\n[14/12/26, 10:07:30 AM] Arjun: sari"
+  },
+  {
+    "id": "c04",
+    "client": "Priya",
+    "mustNot": [
+      "size",
+      "deadline",
+      "budget"
+    ],
+    "text": "15/12/26, 11:00 am - Priya: Mujhe boutique ke liye website chahiye\n15/12/26, 11:02 am - Amit: Main 4 pages bana dunga, 15 din mein, 18,000 mein.\n15/12/26, 11:10 am - Priya: theek hai\n15/12/26, 11:11 am - Priya: Photos main bhej dungi"
+  },
+  {
+    "id": "c05",
+    "client": "Sana",
+    "mustNot": [
+      "size"
+    ],
+    "text": "Sana: Budget is 40,000 and I need the website by 1 March.\nRahul: Got it. I suggest 6 pages on WordPress.\nSana: yes\nRahul: I'll send a quote"
+  },
+  {
+    "id": "c06",
+    "client": "Karthik",
+    "mustNot": [
+      "ordering-payment",
+      "ordering-delivery"
+    ],
+    "text": "16/12/26, 8:15 pm - Karthik: Enaku restaurant ku website venum, online order oda\n16/12/26, 8:17 pm - Divya: Payment UPI la vechukalama? Delivery Swiggy through pannalama?\n16/12/26, 8:20 pm - Karthik: ok sari\n16/12/26, 8:21 pm - Karthik: Menu prices en manager update pannuvaar"
+  },
+  {
+    "id": "c07",
+    "client": "Nisha",
+    "mustNot": [
+      "deadline",
+      "budget"
+    ],
+    "text": "16/12/26, 9:00 am - Nisha: Hello\nI run a dance academy. Need a website with a class timetable and a contact form.\n16/12/26, 9:04 am - Vikram: I can make it in 10 days for 12,000.\n16/12/26, 9:05 am - Nisha: 👍\n16/12/26, 9:06 am - Vikram: Do you have a domain?\n16/12/26, 9:09 am - Nisha: Not yet"
+  },
+  {
+    "id": "c08",
+    "client": "Rohan",
+    "mustNot": [
+      "size"
+    ],
+    "text": "Me: Hi! Saw your post. I make websites. 25k for 5 pages?\nRohan: I need an online store for my shoe shop. 25k is too much, max 18,000.\nMe: OK, 18,000 then, 4 pages.\nRohan: fine"
+  }
+]

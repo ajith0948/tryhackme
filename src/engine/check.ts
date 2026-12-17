@@ -18,10 +18,11 @@ import { findVague, VAGUE_WHY, type VagueDecision, type VagueMatch } from "./vag
 
 const STATED = "Stated in the client's own words.";
 const EXCLUDED = "The client says they do not want this.";
-const NOT_IN_MESSAGE = "These words are not in the message.";
+export const NOT_IN_MESSAGE = "These words are not in the message.";
 const ONLY_HIDDEN = "These words are contact details, which are hidden.";
 const OTHER_WHY = "This could be read more than one way.";
 const NO_WHO = "It does not say who does this.";
+const BARE_OK = "A bare 'ok' doesn't say what was agreed.";
 const SIGNAL_WHY: Record<ClauseSignal, string> = {
   hedge: "The client has not decided yet.",
   negation: "The sentence says no or not, so please check.",
@@ -730,6 +731,30 @@ function ownVaguePoints(ctx: Ctx, points: Point[]): Point[] {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Bare agreement (Round 3 improvement 2)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * "ok", "yes sure", "theek hai", "sari": agreeing, but to what? A quote made only of these words never confirms
+ * anything, because the words alone do not say what was agreed. English, Hinglish and Tanglish.
+ */
+const AGREEING = new Set([
+  "ok", "okay", "okk", "okkk", "k", "kk", "yes", "yess", "yeah", "yea", "yep", "yup", "ya", "yaa", "sure", "fine",
+  "done", "alright", "allright", "right", "correct", "cool", "great", "perfect", "good", "nice", "noted", "agreed",
+  "sounds", "go", "ahead", "that", "works", "it", "is", "all", "ok.", "haan", "han", "haa", "ha", "hmm", "hm", "ji",
+  "theek", "thik", "theekh", "hai", "chalega", "chalo", "bilkul", "sari", "seri", "saringa", "sariya", "okva", "aama",
+  "aamam", "ama", "romba", "nalla", "irukku", "da", "bro", "sir", "madam", "pa", "please", "pls", "thanks", "thank",
+  "you", "ty", "then", "so", "and",
+]);
+const WORDS_ONLY = /[\p{L}\p{M}\p{N}]+/gu;
+
+/** True when every word in the quote only agrees ("ok", "yes sure", "theek hai"), or it has no words. */
+export function isBareAgreement(quote: string): boolean {
+  const words = quote.toLowerCase().match(WORDS_ONLY) ?? [];
+  return words.every((w) => AGREEING.has(w));
+}
+
+// ---------------------------------------------------------------------------------------------
 // All points
 // ---------------------------------------------------------------------------------------------
 
@@ -748,7 +773,15 @@ function withoutRepeats(work: Working[]): Working[] {
   );
 }
 
-export function checkPoints(original: string, proposed: AiPoint[]): { points: Point[]; receipt: Receipt } {
+/**
+ * `ownVague: false` leaves out our own vague-word points (used for the freelancer's side of a chat, where only what
+ * the AI proposed is shown).
+ */
+export function checkPoints(
+  original: string,
+  proposed: AiPoint[],
+  { ownVague = true }: { ownVague?: boolean } = {},
+): { points: Point[]; receipt: Receipt } {
   const masked = maskContacts(original);
   const ctx: Ctx = { original, masked, sentences: splitSentences(masked), vague: findVague(masked) };
 
@@ -777,6 +810,10 @@ export function checkPoints(original: string, proposed: AiPoint[]): { points: Po
     const found = isHidden(all[0]) ? unhiddenPart(ctx, all[0]) : all[0];
     if (!found) {
       reject(ai, ONLY_HIDDEN);
+      continue;
+    }
+    if (isBareAgreement(found.text)) {
+      reject(ai, BARE_OK);
       continue;
     }
 
@@ -842,7 +879,7 @@ export function checkPoints(original: string, proposed: AiPoint[]): { points: Po
     .map((c) => ({ title: c.point.title, quote: c.point.quote.text, reason: c.point.reason }));
 
   return {
-    points: [...points, ...ownVaguePoints(ctx, points)],
+    points: ownVague ? [...points, ...ownVaguePoints(ctx, points)] : points,
     receipt: { proposed: work.length + rejected.length, verified: work.length, rejected, downgraded },
   };
 }

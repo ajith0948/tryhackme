@@ -1,0 +1,14 @@
+[
+  { "id": "r01", "message": "Hi, I need a website for my bakery in Pune. We want online ordering.", "reply": "Budget is 25,000 rupees. We need it by 15 January. I will send the photos and menu text.", "answered": ["budget", "deadline", "content"] },
+  { "id": "r02", "message": "Need a logo for my tuition centre", "reply": "3 options to start. Blue and white colours. Budget 5000.", "answered": ["size", "look", "budget"] },
+  { "id": "r03", "message": "Want a site for my yoga classes with booking", "reply": "Bookings will be free, no online payment. My daughter will update the class timings. 5 pages: Home, Classes, Timetable, About, Contact.", "answered": ["booking-payment", "booking-timetable", "size"] },
+  { "id": "r04", "message": "Mujhe apni kirana shop ke liye website chahiye, online order bhi", "reply": "Payment UPI se hoga aur home delivery karenge. Budget 30,000 hai. Deadline 10 February.", "answered": ["ordering-payment", "ordering-delivery", "budget", "deadline"] },
+  { "id": "r05", "message": "Need a portfolio website for my photography", "reply": "I already have the domain priya-clicks.in and hosting on Hostinger. It is done when the gallery loads fast on mobile.", "answered": ["hosting", "done"] },
+  { "id": "r06", "message": "We need a website for our clinic", "reply": "ok", "answered": [] },
+  { "id": "r07", "message": "Need instagram posts for my cafe", "reply": "12 posts a month. First batch by 1 March. Budget 8,000 a month. We will give the photos.", "answered": ["size", "deadline", "budget", "content"] },
+  { "id": "r08", "message": "Enaku oru website venum for my tailoring shop", "reply": "Budget 15,000 irukku. Photos naan anuppuren. Pongal kulla venum.", "answered": ["budget", "content"] },
+  { "id": "r09", "message": "Need a website for our CA firm. Maybe a blog.", "reply": "Yes, add the blog. I will write the blog posts myself. Deadline 31 January.", "answered": ["blog-who", "deadline"] },
+  { "id": "r10", "message": "Want an app for my gym", "reply": "Around 50k, not sure. Sometime next month is fine.", "answered": [] },
+  { "id": "r11", "message": "I need a landing page for my course launch", "reply": "One page only. It must be live by 3 January. Colours: black and gold. 10,000 rupees.", "answered": ["size", "deadline", "look", "budget"] },
+  { "id": "r12", "message": "Restaurant website with online ordering please", "reply": "Cash on delivery and UPI both. Only pickup, no delivery. My manager will update the menu prices.", "answered": ["ordering-payment", "ordering-delivery", "ordering-upkeep"] }
+]

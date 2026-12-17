@@ -2,7 +2,7 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { ChevronsUpDown, LogOut, Trash2 } from "lucide-react";
-import type { Account } from "@/lib/account-types";
+import { isDemoEmail, type Account } from "@/lib/account-types";
 import { cn } from "@/lib/utils";
 
 interface ProfileMenuProps {
@@ -50,10 +50,17 @@ export function ProfileMenu({ account, onLogOut, onDelete }: ProfileMenuProps) {
               <LogOut aria-hidden="true" className="size-4 text-muted-foreground" />
               Log out
             </Menu.Item>
-            <Menu.Item onClick={onDelete} className={cn(itemClass, "text-destructive")}>
-              <Trash2 aria-hidden="true" className="size-4" />
-              Delete account
-            </Menu.Item>
+            {isDemoEmail(user.email) ? (
+              <p className="px-3 py-2 text-xs leading-snug text-muted-foreground">
+                This is the shared demo account. Everyone who uses it sees its chats, so don&apos;t paste real client
+                messages here.
+              </p>
+            ) : (
+              <Menu.Item onClick={onDelete} className={cn(itemClass, "text-destructive")}>
+                <Trash2 aria-hidden="true" className="size-4" />
+                Delete account
+              </Menu.Item>
+            )}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

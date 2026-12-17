@@ -53,9 +53,9 @@ test("the whole way: sign up, code, app, log out, forgot password, delete accoun
     await route.fulfill({ json: { ...EXPECTED_BAKERY, original: text } });
   });
 
-  // A visitor sees the landing page, and the app sends a visitor to the login.
+  // A visitor can use the app as a guest, and sees the landing page at /.
   await page.goto("/app");
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/app$/);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "Sign up", exact: true }).first().click();
@@ -96,8 +96,7 @@ test("the whole way: sign up, code, app, log out, forgot password, delete accoun
   await openProfile(page);
   await page.getByRole("menuitem", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/$/);
-  await page.goto("/app");
-  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/login");
 
   // Forgot password: an unknown email is told so, the real one gets a code and a new password.
   await card(page).getByRole("button", { name: "Forgot password?" }).click();

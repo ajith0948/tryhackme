@@ -1,7 +1,7 @@
 /** The Gemini call. Server only. Never log the prompt or the reply: they hold the client's text. */
 import { ApiError, GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { Sentence } from "../text";
-import { JSON_SCHEMA, SYSTEM_PROMPT, userPrompt } from "./prompt";
+import { JSON_SCHEMA, systemPrompt, userPrompt } from "./prompt";
 
 /** Tried in this order. Newer models have a much smaller free limit. */
 export const MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
@@ -42,7 +42,7 @@ export async function proposeWithGemini(sentences: Sentence[]): Promise<unknown>
           model,
           contents: userPrompt(sentences),
           config: {
-            systemInstruction: SYSTEM_PROMPT,
+            systemInstruction: systemPrompt(sentences),
             responseMimeType: "application/json",
             responseJsonSchema: JSON_SCHEMA,
             thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },

@@ -130,6 +130,20 @@ export interface Question {
   decisions: DecisionId[];
 }
 
+/**
+ * Round 3: in a pasted chat, something the freelancer (the user) suggested. Never a fact: it is settled only when
+ * the client's own words confirm that decision.
+ */
+export interface Proposal {
+  id: string;
+  decision: DecisionId;
+  title: string;
+  /** The freelancer's own words. original.slice(quote.start, quote.end) === quote.text */
+  quote: Quote;
+  /** true when the client's own words confirm this decision. */
+  settled: boolean;
+}
+
 /** What POST /api/review returns with status 200. */
 export interface ReviewResult {
   /** "quick" means the AI was unavailable and only our rules ran. */
@@ -150,11 +164,19 @@ export interface ReviewResult {
   /** At most MAX_QUESTIONS, most important first. */
   questions: Question[];
   moreQuestions: Question[];
+  /** Round 3. Only for a pasted chat: who the client is, and every name in the chat. */
+  chat?: { client: string; speakers: string[] };
+  /** Round 3. Only for a pasted chat: what the freelancer suggested, in the order they wrote it. */
+  proposals?: Proposal[];
 }
 
 /** What POST /api/review receives. */
 export interface ReviewRequest {
   text: string;
+  /** Round 3. For a pasted chat: the client's name as written in the chat. */
+  client?: string;
+  /** Round 3. Where the pasted chat ends. Text after it (replies pasted later) is the client's. */
+  chatEnd?: number;
 }
 
 export type ReviewErrorCode =
@@ -182,6 +204,8 @@ export interface QuickScan {
   vague: VagueHit[];
   looksLikeThread: boolean;
   looksLikeProject: boolean;
+  /** Round 3. The names in a pasted chat, in the order each first wrote. Empty when it is not a chat. */
+  speakers?: string[];
 }
 
 /** The two functions the engine gives the screen. See src/plug/. */

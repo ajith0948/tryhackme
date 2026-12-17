@@ -33,6 +33,10 @@ test.each([
   ["text is a number", '{"text":5}', 400, "bad_request", "Something went wrong. Please try again."],
   ["only spaces", '{"text":"   \\n "}', 400, "empty", "Paste a client's message first."],
   ["too long", JSON.stringify({ text: "a".repeat(5001) }), 400, "too_long", "Trim this to the request itself."],
+  ["client is a number", '{"text":"Need a logo","client":5}', 400, "bad_request", "Something went wrong. Please try again."],
+  ["client is empty", '{"text":"Need a logo","client":" "}', 400, "bad_request", "Something went wrong. Please try again."],
+  ["chatEnd is negative", '{"text":"Need a logo","client":"Asha","chatEnd":-1}', 400, "bad_request", "Something went wrong. Please try again."],
+  ["chatEnd is not whole", '{"text":"Need a logo","client":"Asha","chatEnd":1.5}', 400, "bad_request", "Something went wrong. Please try again."],
 ])("%s", async (_name, body, status, code, message) => {
   const response = await post(body);
   expect(response.status).toBe(status);
@@ -88,4 +92,13 @@ describe("what the engine may import", () => {
       }
     }
   });
+});
+
+test("a pasted chat with its client comes back marked as a chat", async () => {
+  const text = "1/1/26, 9:00 am - Asha: need a poster\n1/1/26, 9:01 am - Dev: A3 size?\n1/1/26, 9:02 am - Asha: ok";
+  const response = await post(JSON.stringify({ text, client: "Asha", chatEnd: text.length }));
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.chat).toEqual({ client: "Asha", speakers: ["Asha", "Dev"] });
+  expect(body.original).toBe(text);
 });

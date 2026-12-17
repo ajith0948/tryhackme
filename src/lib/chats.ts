@@ -23,6 +23,11 @@ export interface Chat {
   id: string;
   /** The paste box, before the first review. */
   text: string;
+  /**
+   * Round 3: when the paste box holds a whole chat, the name the user picked as the client. Null until picked (the
+   * first name in the chat is used). After a review, the result's `chat.client` is what counts.
+   */
+  client: string | null;
   /** The client's messages reviewed together, oldest first. Empty before the first review. */
   turns: string[];
   status: ChatStatus;
@@ -60,6 +65,7 @@ export type ChatsAction =
   /** `wasActive`: it was the open chat when deleted. Only then does Undo open it again. */
   | { type: "restore"; chat: Chat; index: number; wasActive?: boolean }
   | { type: "setText"; id: string; text: string }
+  | { type: "setClient"; id: string; client: string }
   | { type: "setReply"; id: string; text: string }
   | { type: "setTab"; id: string; tab: ResultTab }
   | { type: "draft"; id: string; action: DraftAction }
@@ -79,6 +85,7 @@ export function emptyChat(id: string): Chat {
   return {
     id,
     text: "",
+    client: null,
     turns: [],
     status: "editing",
     error: null,
@@ -129,6 +136,25 @@ export function requestText(chat: Chat, kind: SendKind): string {
   return chat.turns.length > 0 ? conversationText(chat.turns) : chat.text.trim();
 }
 
+/**
+ * Round 3: for a pasted chat, who the client is and where the chat ends (later turns are the client's replies).
+ * `speakers`: the names in the paste box text (for a first review). Undefined when it is not a chat.
+ */
+export function chatInput(
+  chat: Chat,
+  kind: SendKind,
+  speakers: string[],
+): { client: string; chatEnd: number } | undefined {
+  const first = kind === "first" || chat.status !== "done";
+  if (first) {
+    if (speakers.length === 0) return undefined;
+    const client = speakers.find((name) => name === chat.client) ?? speakers[0];
+    return { client, chatEnd: chat.text.trim().length };
+  }
+  const client = chat.result?.chat?.client;
+  return client && chat.turns.length > 0 ? { client, chatEnd: chat.turns[0].length } : undefined;
+}
+
 /** How long the conversation would be with the reply added. Over MAX_CHARS, the engine refuses it. */
 export function replyFits(chat: Chat): boolean {
   return requestText(chat, "reply").length <= MAX_CHARS;
@@ -140,10 +166,13 @@ export function replyFits(chat: Chat): boolean {
 const GREETING =
   /^(?:(?:hi+|hello|hey|hai|good\s+(?:morning|afternoon|evening))\b(?:\s+(?:there|team|(?:sir|madam)(?:\s*\/\s*(?:sir|madam))?)(?![\w'’]))?[\s,!.:;-]*|dear\s+[^\s,!.:;]+(?:\s+[^\s,!.:;]+){0,2}[,!.:;]\s*)+/i;
 const TITLE_LENGTH = 40;
+const CHAT_LINE_START =
+  /^[\u200e\u200f]?\[?\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?\s?m\.?)?(?:\]\s*|\s+-\s+)(?:[^:]{1,60}:\s*)?/i;
 
 /** A short name for the sidebar: the start of the first message, without a greeting. */
 export function chatTitle(chat: Chat): string {
-  const source = (chat.turns[0] ?? chat.text).replace(/\s+/g, " ").trim();
+  // A pasted WhatsApp chat starts with a date, a time and a name ("12/12/26, 7:02 pm - Meena: "): skip them.
+  const source = (chat.turns[0] ?? chat.text).replace(/\s+/g, " ").trim().replace(CHAT_LINE_START, "");
   const body = source.replace(GREETING, "").trim() || source;
   if (body === "") return "New chat";
   const title = body.charAt(0).toUpperCase() + body.slice(1);
@@ -381,6 +410,8 @@ export function chatsReducer(state: ChatsState, action: ChatsAction): ChatsState
           ? { ...chat, text: action.text, status: "editing", error: null }
           : chat,
       );
+    case "setClient":
+      return update(state, action.id, (chat) => (chat.status === "editing" || chat.status === "failed" ? { ...chat, client: action.client } : chat));
     case "setReply":
       return update(state, action.id, (chat) =>
         chat.updating
@@ -405,6 +436,7 @@ export function chatsReducer(state: ChatsState, action: ChatsAction): ChatsState
         return {
           ...emptyChat(chat.id),
           text: turns.length > 0 ? conversationText(turns) : chat.text,
+          client: chat.result?.chat?.client ?? chat.client,
           round: chat.round,
           seenRound: chat.round,
         };

@@ -1,7 +1,8 @@
 "use client";
 
 import { useReducer } from "react";
-import { chatsReducer, initialChats, requestText, type Chat, type SendKind } from "@/lib/chats";
+import { quickScan } from "@/plug/client";
+import { chatInput, chatsReducer, initialChats, requestText, type Chat, type SendKind } from "@/lib/chats";
 import { newId } from "@/lib/draft";
 import { requestReview } from "@/lib/review-client";
 
@@ -14,7 +15,8 @@ export function useChats() {
     const text = requestText(chat, kind);
     const token = newId();
     dispatch({ type: "send", id: chat.id, token, kind });
-    const outcome = await requestReview(text);
+    const speakers = quickScan(chat.text.trim()).speakers ?? [];
+    const outcome = await requestReview(text, fetch, chatInput(chat, kind, speakers));
     dispatch({ type: "answer", id: chat.id, token, outcome });
   }
 

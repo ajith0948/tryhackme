@@ -206,3 +206,13 @@ describe("CHAT_ID", () => {
     expect(CHAT_ID.test(id)).toBe(false);
   });
 });
+
+describe("Round 3: pasted chats", () => {
+  test("the picked client is kept, and an old saved chat without one still loads", () => {
+    const chat = { ...emptyChat("abc"), text: "Asha: hi\nDev: hello\nAsha: poster", client: "Asha" };
+    expect(fromSaved(JSON.parse(JSON.stringify(toSaved(chat))))?.client).toBe("Asha");
+    const old = toSaved({ ...chat, client: null });
+    expect("client" in old).toBe(false);
+    expect(fromSaved(JSON.parse(JSON.stringify(old)))?.client).toBeNull();
+  });
+});

@@ -16,13 +16,19 @@ const badRequest = () => fail(400, "bad_request", "Something went wrong. Please 
 
 export function createHandler(propose: ProposePoints): HandleReview {
   return async (request) => {
-    let text: unknown;
+    let body: { text?: unknown; client?: unknown; chatEnd?: unknown } | null;
     try {
-      text = ((await request.json()) as { text?: unknown } | null)?.text;
+      body = (await request.json()) as typeof body;
     } catch {
       return badRequest();
     }
+    const text = body?.text;
     if (typeof text !== "string") return badRequest();
+    // Round 3, pasted chats. Both optional; a wrong type is a bad request, never a silent plain review.
+    const client = body?.client;
+    const chatEnd = body?.chatEnd;
+    if (client !== undefined && (typeof client !== "string" || client.trim() === "" || client.length > 60)) return badRequest();
+    if (chatEnd !== undefined && (typeof chatEnd !== "number" || !Number.isInteger(chatEnd) || chatEnd < 0)) return badRequest();
     if (text.trim() === "") return fail(400, "empty", "Paste a client's message first.");
     if (text.length > MAX_CHARS) return fail(400, "too_long", "Trim this to the request itself.");
 
@@ -32,7 +38,8 @@ export function createHandler(propose: ProposePoints): HandleReview {
       return fail(429, "rate_limited", "That's a lot of reviews. Please wait a while and try again.");
     }
 
-    return Response.json(await review(text, propose), { headers: NO_STORE });
+    const chat = typeof client === "string" ? { client, chatEnd: chatEnd as number | undefined } : undefined;
+    return Response.json(await review(text, propose, chat), { headers: NO_STORE });
   };
 }
 

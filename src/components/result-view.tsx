@@ -330,13 +330,14 @@ export function ResultView({
                   answeredIds={answeredIds}
                   flashPointId={flash?.kind === "point" ? flash.id : null}
                   onQuoteClick={showHighlight}
+                  proposals={result.proposals}
                 />
               </TabsContent>
               <TabsContent value="brief" className="animate-fade-in rounded-xl focus-visible:ring-2 focus-visible:ring-ring">
                 <BriefTab draft={draft} dispatch={onDraft} />
               </TabsContent>
               <TabsContent value="questions" className="animate-fade-in rounded-xl focus-visible:ring-2 focus-visible:ring-ring">
-                <QuestionsTab draft={draft} dispatch={onDraft} />
+                <QuestionsTab draft={draft} dispatch={onDraft} followUp={chat.turns.length > 1} />
               </TabsContent>
             </Tabs>
           </div>

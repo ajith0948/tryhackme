@@ -49,8 +49,22 @@ Rules:
 - Do not list what is missing. That is worked out later.
 - If the message asks for no work, return no points.`;
 
+/**
+ * Added only for a pasted chat, so the prompt for a plain message (and the stored sample answers) stays the same.
+ * Our code decides who wrote each sentence, never the AI: points from [Freelancer] sentences are only ever shown as
+ * "You proposed".
+ */
+export const CHAT_RULES = `
+
+This message is a chat. Sentences marked [Freelancer] were written by the freelancer, all others by the client.
+- List the freelancer's suggestions too, from their own sentences, the same way.
+- A client's "ok", "yes" or "theek hai" alone says nothing. Do not quote it.`;
+
+export const systemPrompt = (sentences: Sentence[]): string =>
+  sentences.some((s) => s.by === "freelancer") ? SYSTEM_PROMPT + CHAT_RULES : SYSTEM_PROMPT;
+
 export function userPrompt(sentences: Sentence[]): string {
-  const numbered = sentences.map((s) => `${s.n}. ${s.text.replace(/\s+/g, " ")}`);
+  const numbered = sentences.map((s) => `${s.n}. ${s.by === "freelancer" ? "[Freelancer] " : ""}${s.text.replace(/\s+/g, " ")}`);
   return `<message>\n${numbered.join("\n")}\n</message>`;
 }
 

@@ -92,6 +92,8 @@ export function ReviewApp({ chat, dispatch, send, focusPaste, visible = true, lo
               onReview={review}
               autoFocus={(focusPaste || startedAgain) && chat.status === "editing"}
               saved={loggedIn}
+              client={chat.client}
+              onClientChange={(client) => dispatch({ type: "setClient", id, client })}
             />
           </>
         )}

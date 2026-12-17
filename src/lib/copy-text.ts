@@ -39,3 +39,40 @@ export function questionsText(draft: Draft, followUp = false): string {
   const list = one ? questions[0].text : questions.map((question, index) => `${index + 1}. ${question.text}`).join("\n");
   return [opening, list, "Thank you!"].join("\n\n");
 }
+
+/** Brief fields that are not about this project's decisions, so they stay out of the recap. */
+const NOT_IN_RECAP = new Set(["canwait"]);
+
+/**
+ * The confirm-back recap (Round 3 improvement 1, "proof chain"): what the client has confirmed, in one short message
+ * they answer YES to, so both sides have the agreement in writing. Only the client's own Confirmed points and the
+ * user's own additions (marked "added by us, please confirm") go in. Anything still "to be confirmed" is named at the
+ * end, so the YES never covers it.
+ */
+export function recapText(draft: Draft): string {
+  const agreed: string[] = [];
+  const open: string[] = [];
+  for (const field of draft.brief) {
+    if (NOT_IN_RECAP.has(field.id)) continue;
+    const kept = field.lines.filter((line) => line.source === "client" || line.source === "user");
+    if (kept.length > 0) {
+      const what = kept.map(recapLine).join("; ");
+      agreed.push(`- ${field.heading}: ${what}`);
+    }
+    if (field.lines.some((line) => line.source === "tbc")) open.push(field.heading.toLowerCase());
+  }
+  if (agreed.length === 0) return "";
+  const parts = ["Hi! Before I start, here is what we have agreed:", agreed.join("\n")];
+  if (open.length > 0) parts.push(`Still to decide later: ${open.join(", ")}.`);
+  parts.push("Please reply YES if this is all correct, or tell me what to change.");
+  return parts.join("\n\n");
+}
+
+const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** A client line keeps the client's own words when its title does not already say them: 'Business name ("Sweet Crumbs")'. */
+function recapLine(line: DraftLine): string {
+  if (line.source === "user") return `${line.text} ${ADDED_BY_US}`;
+  if (line.quote && !plain(line.text).includes(plain(line.quote))) return `${line.text} ("${line.quote}")`;
+  return line.text;
+}

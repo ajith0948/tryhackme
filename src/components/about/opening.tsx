@@ -9,6 +9,7 @@ const TEXT =
   "Clients write one line and expect a finished plan. BriefReady turns that line into a brief you can both agree on, and shows exactly what to ask next.";
 const START_LABEL = "Get started free";
 const HOW_LABEL = "See how it works";
+const GUEST_LABEL = "Try it now, no sign-up";
 
 // Same button look as the rest of the site. Touch target is 44px tall.
 const PRIMARY =
@@ -34,10 +35,20 @@ export function Opening() {
         <Link href="/signup" className={PRIMARY}>
           {START_LABEL} <ArrowRight aria-hidden="true" className="size-4" />
         </Link>
-        <Link href="#how" className={QUIET}>
-          {HOW_LABEL} <ArrowRight aria-hidden="true" className="size-4" />
+        <Link href="/app" className={QUIET}>
+          {GUEST_LABEL} <ArrowRight aria-hidden="true" className="size-4" />
         </Link>
       </div>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Or{" "}
+        <Link href="/login" className="font-semibold text-primary underline-offset-2 hover:underline">
+          use the demo account
+        </Link>{" "}
+        (its login is on the login page).{" "}
+        <Link href="#how" className="font-semibold text-primary underline-offset-2 hover:underline">
+          {HOW_LABEL}
+        </Link>
+      </p>
     </div>
   );
 }

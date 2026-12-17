@@ -24,7 +24,7 @@ import {
 import { confirmCodeMail, passwordChangedMail, resetCodeMail, sendEmail } from "@/accounts/email";
 import { hit, type Limit } from "@/accounts/limiter";
 import { hashPassword, verifyPassword } from "@/accounts/password";
-import { CODE_LENGTH, MAX_NAME, MAX_PASSWORD, MIN_PASSWORD } from "@/lib/account-types";
+import { CODE_LENGTH, MAX_NAME, MAX_PASSWORD, MIN_PASSWORD, isDemoEmail } from "@/lib/account-types";
 
 // ---- the rules (docs/ACCOUNTS.md, "Rate limits") ----
 
@@ -84,11 +84,16 @@ function withoutTokens(data: Record<string, unknown>) {
   return { data: nulls };
 }
 
+/** The shared demo account stays for the next visitor: nobody can delete it or reset its password. */
+const demoLocked = () =>
+  new APIError("FORBIDDEN", { code: "DEMO_ACCOUNT", message: "The demo account can't be changed or deleted." });
+
 /** Someone who has a password must type it to delete the account. A fresh login alone is for Google and GitHub people. */
 async function passwordForDelete(ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0]): Promise<void> {
+  const session = await getSessionFromCtx(ctx);
+  if (session && isDemoEmail(session.user.email)) throw demoLocked();
   const body = ctx.body as { password?: unknown } | null | undefined;
   if (typeof body?.password === "string" && body.password) return;
-  const session = await getSessionFromCtx(ctx);
   if (!session) return; // Better Auth answers "not logged in".
   const accounts = await ctx.context.internalAdapter.findAccounts(session.user.id);
   if (accounts.some((account) => account.providerId === "credential" && account.password)) {
@@ -226,7 +231,9 @@ export const emailHook = createAuthMiddleware(async (ctx) => {
     if (!found || found.user.emailVerified) return ctx.json({ success: true });
   } else if (path === "/email-otp/verify-email") {
     await checkPasswordOfUnconfirmed(ctx, email, (body as { password?: unknown }).password);
-  } else if (path === "/email-otp/request-password-reset") {
+  } else if (path === "/email-otp/request-password-reset" || path === "/email-otp/reset-password") {
+    if (isDemoEmail(email)) throw demoLocked();
+    if (path === "/email-otp/reset-password") return { context: { body: { ...body, email } } };
     await countCode(ctx, "forgot", email);
     // The owner asked for a plain answer for an email nobody registered.
     if (!(await ctx.context.internalAdapter.findUserByEmail(email))) throw codeError("EMAIL_NOT_REGISTERED");

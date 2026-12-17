@@ -4,6 +4,7 @@ import { EXPECTED_BAKERY, EXPECTED_VAGUE } from "@/contract/expected";
 import {
   FIRST_CHAT_ID,
   answeredLater,
+  chatInput,
   chatStatusLine,
   chatTitle,
   chatsReducer,
@@ -678,4 +679,29 @@ describe("logging in and out", () => {
     const state = chatsReducer(sent, { type: "answer", id: FIRST_CHAT_ID, token: "t1", outcome: ok(EXPECTED_BAKERY) });
     expect(state).toBe(sent);
   });
+});
+
+describe("Round 3: chatInput", () => {
+  const base = { ...emptyChat("a"), text: "  Asha: hi\nDev: hello\nAsha: poster  " };
+
+  test("a first review sends the picked client, or the first name, and where the chat ends", () => {
+    expect(chatInput(base, "first", ["Asha", "Dev"])).toEqual({ client: "Asha", chatEnd: base.text.trim().length });
+    expect(chatInput({ ...base, client: "Dev" }, "first", ["Asha", "Dev"])?.client).toBe("Dev");
+    expect(chatInput({ ...base, client: "Gone" }, "first", ["Asha", "Dev"])?.client).toBe("Asha");
+  });
+
+  test("not a chat: nothing extra is sent", () => {
+    expect(chatInput(base, "first", [])).toBeUndefined();
+  });
+
+  test("a reply goes with the client the first review used, and the first turn is the chat", () => {
+    const result = { chat: { client: "Dev", speakers: ["Asha", "Dev"] } } as unknown as ReviewResult;
+    const done: Chat = { ...base, status: "done", turns: ["Asha: hi\nDev: hello\nAsha: poster", "A3 please"], result };
+    expect(chatInput(done, "reply", [])).toEqual({ client: "Dev", chatEnd: done.turns[0].length });
+  });
+});
+
+test("a pasted WhatsApp chat's title skips the date, time and name", () => {
+  const chat = { ...emptyChat("a"), text: "16/12/26, 7:02 pm - Meena: Hi, I need a website for my bakery\n16/12/26, 7:03 pm - Ravi: ok" };
+  expect(chatTitle(chat)).toBe("I need a website for my bakery…");
 });

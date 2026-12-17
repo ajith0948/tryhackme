@@ -1,5 +1,6 @@
 /** Instant checks while the user types. Runs in the browser: no Zod, no AI and no Node imports here. */
 import type { RunQuickScan } from "@/contract";
+import { parseChat } from "./chat";
 import { maskContacts } from "./text";
 import { findVague } from "./vague";
 
@@ -31,4 +32,5 @@ export const quickScan: RunQuickScan = (text) => ({
   vague: findVague(maskContacts(text)),
   looksLikeThread: looksLikeThread(text),
   looksLikeProject: looksLikeProject(text),
+  speakers: looksLikeThread(text) ? (parseChat(text)?.speakers ?? []) : [],
 });

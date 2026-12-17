@@ -3,15 +3,18 @@
 import { ArrowDown, ArrowUp, ChevronDown, CircleDashed, Pencil, Plus, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { LineEditor } from "@/components/editable-line";
+import { SendQuestions } from "@/components/send-questions";
 import { Button } from "@/components/ui/button";
 import type { Draft, DraftAction, DraftQuestion } from "@/lib/draft";
 
 interface QuestionsTabProps {
   draft: Draft;
   dispatch(action: DraftAction): void;
+  /** After the client's reply, the message to send thanks them for their answers. */
+  followUp?: boolean;
 }
 
-export function QuestionsTab({ draft, dispatch }: QuestionsTabProps) {
+export function QuestionsTab({ draft, dispatch, followUp = false }: QuestionsTabProps) {
   // After a question moves, goes away or is added, keyboard focus goes to the first of these that can take it.
   const focusAfter = useRef<string[] | null>(null);
 
@@ -96,6 +99,8 @@ export function QuestionsTab({ draft, dispatch }: QuestionsTabProps) {
           </span>
         </p>
       )}
+
+      <SendQuestions questions={questions} followUp={followUp} />
 
       {moreQuestions.length > 0 && (
         <details className="group rounded-2xl border bg-panel">

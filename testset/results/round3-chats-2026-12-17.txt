@@ -1,0 +1,63 @@
+
+> briefready@0.1.0 round3
+> tsx --env-file-if-exists=.env.local scripts/round3.ts chats
+
+
+c01  client: Meena
+     Confirmed deliverable       "website"
+     Proposed  size              "5 pages"
+     Proposed  budget            "20,000 rupees"
+     Proposed  deadline          "20 January"
+
+c02  client: Client
+     Confirmed deliverable       "logo"
+     Proposed  look              "3 options in blue and gold"
+     Proposed  deadline          "starting today"
+
+c03  client: Arjun
+     Confirmed deliverable       "site"
+     Confirmed purpose           "class booking"
+     Confirmed purpose           "bookings are free"
+
+c04  client: Priya
+     Confirmed deliverable       "website"
+     Confirmed content           "Photos main bhej dungi"
+     Proposed  size              "4 pages"
+     Proposed  deadline          "15 din"
+     Proposed  budget            "18,000"
+
+c05  client: Sana
+     Confirmed deadline          "1 March"
+     Confirmed budget            "40,000"
+     Proposed  size              "6 pages"
+     Proposed  deliverable       "WordPress"
+
+c06  client: Karthik
+     Confirmed deliverable       "website"
+     Confirmed purpose           "online order"
+     Confirmed ordering-upkeep   "Menu prices en manager update pannuvaar"
+     Proposed  ordering-payment  "Payment UPI la vechukalama?"
+     Proposed  ordering-delivery "Delivery Swiggy through pannalama?"
+
+c07  client: Nisha
+     Confirmed deliverable       "website"
+     Confirmed purpose           "class timetable"
+     Confirmed purpose           "contact form"
+     Confirmed other             "dance academy"
+     Proposed  deadline          "10 days"
+     Proposed  budget            "12,000"
+
+c08  client: Rohan
+     Confirmed purpose           "online store for my shoe shop"
+     Confirmed budget            "max 18,000"
+     Proposed  deliverable       "websites"
+     Proposed  budget            "25k for 5 pages"  (settled by the client)
+     Proposed  budget            "18,000"  (settled by the client)
+     Proposed  size              "4 pages"
+
+--- Improvement 2: only the client confirms ---
+Chats counted: 8 of 8
+Confirmed points: 18, of which quote the freelancer: 0
+Freelancer-only decisions wrongly Confirmed: 0 of 15
+Freelancer suggestions shown as "You proposed": 18
+PASS

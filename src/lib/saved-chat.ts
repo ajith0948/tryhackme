@@ -75,6 +75,12 @@ const reviewResult = z
     checklist: z.array(z.object({ id: idText, text: short, quote: longText })).max(MAX_LINES),
     questions: z.array(question).max(MAX_QUESTIONS),
     moreQuestions: z.array(question).max(MAX_LINES),
+    // Round 3: a pasted chat.
+    chat: z.object({ client: short, speakers: z.array(short).max(MAX_LINES) }).optional(),
+    proposals: z
+      .array(z.object({ id: idText, decision: z.enum(DECISION_IDS), title: short, quote, settled: z.boolean() }))
+      .max(MAX_POINTS)
+      .optional(),
   })
   // A quote that does not point at the client's real words would highlight the wrong place on screen.
   .refine(
@@ -105,6 +111,8 @@ export const savedChatSchema = z
   .object({
     id: z.string().regex(CHAT_ID),
     text: longText,
+    /** Round 3: the client picked for a pasted chat. Older saved chats do not have it. */
+    client: short.nullable().optional(),
     turns: z.array(longText).max(MAX_TURNS),
     result: reviewResult.nullable(),
     draft: draft.nullable(),
@@ -125,6 +133,7 @@ export function toSaved(chat: Chat): SavedChat {
   return {
     id: chat.id,
     text: chat.text.slice(0, MAX_TEXT),
+    ...(chat.client !== null ? { client: chat.client.slice(0, 2_000) } : {}),
     turns: reviewed ? chat.turns : [],
     result: reviewed ? chat.result : null,
     draft: reviewed ? chat.draft : null,
@@ -142,6 +151,7 @@ export function fromSaved(data: unknown): Chat | null {
   return {
     ...emptyChat(saved.id),
     text: saved.text,
+    client: saved.client ?? null,
     turns: saved.turns,
     status: reviewed ? "done" : "editing",
     result: saved.result as ReviewResult | null,

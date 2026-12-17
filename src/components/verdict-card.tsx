@@ -16,7 +16,7 @@ import { useId, useState } from "react";
 import { CopyFallback, CopyLabel, useCopy } from "@/components/copy-bar";
 import type { ReviewResult } from "@/contract";
 import { replySummary, verdict, type Chat, type VerdictKind } from "@/lib/chats";
-import { briefText, questionsText } from "@/lib/copy-text";
+import { briefText, questionsText, recapText } from "@/lib/copy-text";
 import type { Draft } from "@/lib/draft";
 import { cn } from "@/lib/utils";
 import { VERDICT_TITLE, answeredText, plural, verdictLine } from "@/lib/verdict-words";
@@ -47,6 +47,7 @@ const MAX_QUESTIONS = 3;
 
 const COPY_QUESTIONS_ID = "verdict-copy-questions";
 const COPY_BRIEF_ID = "verdict-copy-brief";
+const COPY_RECAP_ID = "verdict-copy-recap";
 
 /**
  * Is the project ready to start? One calm card at the top of the results: a title, one plain line, what the
@@ -71,6 +72,7 @@ export function VerdictCard({ chat, onShowQuestions, onShowBrief, onAddReply }: 
   // The list the user sees under "Still to ask": their questions, or "More questions" if they emptied the list.
   const questionsToCopy = questionsText({ ...chat.draft, questions: toAsk }, afterReply);
   const copyQuestionsLabel = plural(toAsk.length, "Copy question", "Copy questions");
+  const recap = v.kind === "ready" ? recapText(chat.draft) : "";
 
   const action =
     "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold outline-none transition-all hover:-translate-y-0.5 focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transform-none motion-reduce:transition-none sm:w-auto";
@@ -205,9 +207,32 @@ export function VerdictCard({ chat, onShowQuestions, onShowBrief, onAddReply }: 
         </div>
       )}
 
+      {v.kind === "ready" && recap !== "" && (
+        <div className="mt-4 rounded-xl bg-white/75 p-3.5 sm:p-4">
+          <h4 className="text-sm font-semibold text-ink">Get it in writing</h4>
+          <p className="mt-1 text-sm leading-6 text-ink">
+            Send the client this recap. When they reply YES, you both have the agreement in writing.
+          </p>
+          <pre className="mt-2 max-h-48 overflow-auto rounded-lg border bg-white p-3 font-sans text-sm leading-6 whitespace-pre-wrap text-ink">
+            {recap}
+          </pre>
+        </div>
+      )}
+
       {v.kind === "ready" && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={onShowBrief} className={mainAction(false)}>
+          {recap !== "" && (
+            <button
+              id={COPY_RECAP_ID}
+              type="button"
+              aria-label="Copy recap"
+              onClick={() => copy(COPY_RECAP_ID, "Copy recap", recap)}
+              className={mainAction(copied === COPY_RECAP_ID)}
+            >
+              <CopyLabel done={copied === COPY_RECAP_ID}>Copy recap</CopyLabel>
+            </button>
+          )}
+          <button type="button" onClick={onShowBrief} className={recap !== "" ? otherAction : mainAction(false)}>
             See the brief
             <ArrowRight aria-hidden="true" className="size-4" />
           </button>
