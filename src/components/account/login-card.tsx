@@ -263,7 +263,7 @@ export function LoginCard({ methods, initialView }: LoginCardProps) {
   ) : null;
 
   return (
-    <section aria-label="Your account" className="rounded-2xl border bg-white p-6 shadow-panel sm:p-8">
+    <section aria-label="Your account" className="rounded-xl bg-card p-6 shadow-panel sm:p-8">
       {screen === "off" ? (
         <>
           <h1 ref={headingRef} tabIndex={-1} className={titleClass}>
@@ -457,7 +457,7 @@ function CodeField({
           value={value}
           onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH))}
           aria-describedby={describedBy}
-          className="min-h-14 w-full rounded-xl border border-[#7f8ca0] bg-background px-3 text-center text-2xl font-semibold tracking-[0.5em] text-ink outline-none transition-shadow placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/50"
+          className="min-h-14 w-full rounded-lg border border-input/70 bg-card px-3 text-center font-mono text-2xl tracking-[0.5em] text-ink outline-none transition-shadow placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/50"
         />
       )}
     </Field>
@@ -467,7 +467,7 @@ function CodeField({
 /** Log in and Sign up, as two buttons. Pressed one is marked, so screen readers say which page it is. */
 function TabRow({ view, onChange }: { view: "login" | "signup"; onChange(next: AuthView): void }) {
   return (
-    <div role="group" aria-label="Log in or sign up" className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+    <div role="group" aria-label="Log in or sign up" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
       <TabButton active={view === "login"} onClick={() => onChange("login")}>
         Log in
       </TabButton>
@@ -485,8 +485,8 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick(): 
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "min-h-11 rounded-lg text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-        active ? "bg-white text-ink shadow-sm" : "text-muted-foreground hover:text-ink",
+        "min-h-11 rounded-md text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+        active ? "bg-card text-ink shadow-panel" : "text-muted-foreground hover:text-ink",
       )}
     >
       {children}
@@ -494,10 +494,10 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick(): 
   );
 }
 
-const titleClass = "text-xl font-semibold leading-snug text-ink outline-none";
+const titleClass = "text-[1.4rem] font-medium leading-snug tracking-[-0.035em] text-ink outline-none";
 const bodyClass = "mt-2 text-sm leading-relaxed text-muted-foreground";
 const linkInlineClass =
-  "inline-flex min-h-11 items-center rounded font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex min-h-11 items-center rounded font-medium text-ink underline decoration-ink/30 underline-offset-4 outline-none hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ring";
 
 /** The plain message for a password that is too short or too long, or null when it is fine. */
 function passwordProblem(password: string): Failure | null {

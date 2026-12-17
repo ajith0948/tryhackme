@@ -9,7 +9,7 @@ import { HowItWorks } from "./how-it-works";
 import { SiteHeader } from "./site-header";
 
 const PRIMARY =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-6 text-sm font-bold text-primary outline-none transition-all hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-white px-6 text-sm font-medium text-ink outline-none transition-colors hover:bg-paper focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-ink";
 
 /** The visitor's page at /. Only server parts, so it draws at once. */
 export function LandingPage() {
@@ -21,7 +21,7 @@ export function LandingPage() {
         <div className="mx-auto max-w-6xl space-y-20 px-4 py-16 sm:px-6 lg:space-y-28 lg:py-24">
           <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
             <Opening />
-            <div className="min-w-0 rounded-3xl border bg-card p-4 shadow-lift sm:p-6">
+            <div className="min-w-0 rounded-2xl bg-card p-4 shadow-lift sm:p-6">
               <Example />
             </div>
           </div>
@@ -32,13 +32,13 @@ export function LandingPage() {
 
           <YourWords />
 
-          <section aria-labelledby="band-title" className="rounded-3xl bg-brand p-8 text-white sm:p-12">
+          <section aria-labelledby="band-title" className="rounded-2xl bg-ink p-8 text-white sm:p-12">
             <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 id="band-title" className="text-3xl font-bold tracking-[-0.03em]">
+                <h2 id="band-title" className="text-3xl font-medium tracking-[-0.03em]">
                   Ready for a clearer brief?
                 </h2>
-                <p className="mt-2 text-base text-white/85">Make a free account and paste your first message.</p>
+                <p className="mt-2 text-base text-white/70">Make a free account and paste your first message.</p>
               </div>
               <Link href="/signup" className={PRIMARY}>
                 Create your free account <ArrowRight aria-hidden="true" className="size-4" />
@@ -48,7 +48,7 @@ export function LandingPage() {
         </div>
       </main>
 
-      <footer className="border-t bg-white">
+      <footer className="border-t border-hairline">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <Brand />
           <p className="text-sm text-muted-foreground">Clearer conversations. Better projects.</p>

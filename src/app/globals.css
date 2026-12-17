@@ -36,30 +36,36 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 
-  /* BriefReady colours: a calm blue brand, and the three labels. Each label is pale background + dark text. */
-  --color-ink: #202939;
-  --color-brand: #3978ea;
-  --color-brand-soft: #eef4ff;
-  --color-panel: #f1f5fb;
-  --color-confirmed: #1d6f3f;
-  --color-confirmed-bg: #e6f6ec;
-  --color-unclear: #8a5000;
-  --color-unclear-bg: #fff3db;
-  --color-missing: #4a5568;
-  --color-missing-bg: #eceff4;
+  /* BriefReady colours: ink on warm paper, one deep teal for what is active or selected, and the three labels.
+     Each label is a pale wash + dark text. The labels are the only strong colour on the page. */
+  --color-ink: #171717;
+  --color-ink-soft: #4d4b47;
+  --color-brand: #016a71;
+  --color-brand-soft: #f1efea;
+  --color-teal-wash: #e5f0f0;
+  --color-panel: #f4f2ee;
+  --color-paper: #faf9f7;
+  --color-hairline: #e7e4de;
+  --color-confirmed: #24703a;
+  --color-confirmed-bg: #e9f3eb;
+  --color-unclear: #865600;
+  --color-unclear-bg: #f9f0dd;
+  --color-missing: #5c5a55;
+  --color-missing-bg: #efede8;
 
-  --shadow-panel: 0 7px 24px rgb(48 76 117 / 0.07);
-  --shadow-lift: 0 12px 32px rgb(48 76 117 / 0.13);
+  /* Depth is a hairline ring plus at most a 1px lift, never a soft drop shadow. */
+  --shadow-panel: 0 0 0 1px rgb(23 23 23 / 0.07), 0 1px 2px rgb(23 23 23 / 0.04);
+  --shadow-lift: 0 0 0 1px rgb(23 23 23 / 0.12), 0 2px 6px rgb(23 23 23 / 0.06);
 
   --animate-fade-up: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-fade-in: fade-in 0.4s ease both;
-  --animate-pop: pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-pop: pop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
   --animate-float: float 6s ease-in-out infinite;
   --animate-flash: flash 1.6s ease-out both;
 
   @keyframes fade-up {
-    from { opacity: 0; transform: translateY(12px); }
+    from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: translateY(0); }
   }
   @keyframes fade-in {
@@ -67,7 +73,7 @@
     to { opacity: 1; }
   }
   @keyframes pop {
-    from { opacity: 0; transform: scale(0.85); }
+    from { opacity: 0; transform: scale(0.96); }
     to { opacity: 1; transform: scale(1); }
   }
   @keyframes shimmer {
@@ -79,33 +85,34 @@
     50% { transform: translateY(-6px); }
   }
   @keyframes flash {
-    0% { box-shadow: 0 0 0 0 rgb(57 120 234 / 0.55); background-color: var(--color-brand-soft); }
-    100% { box-shadow: 0 0 0 10px rgb(57 120 234 / 0); }
+    0% { box-shadow: 0 0 0 0 rgb(1 106 113 / 0.45); background-color: var(--color-teal-wash); }
+    100% { box-shadow: 0 0 0 8px rgb(1 106 113 / 0); }
   }
 }
 
 :root {
   color-scheme: light;
-  --background: #f7f9fc;
-  --foreground: #202939;
+  --background: #faf9f7;
+  --foreground: #171717;
   --card: #ffffff;
-  --card-foreground: #202939;
+  --card-foreground: #171717;
   --popover: #ffffff;
-  --popover-foreground: #202939;
-  /* #2d69df, not the old #2f6bdf: blue text on --color-brand-soft is 4.53:1 (was 4.43), white on it 5.00:1. */
-  --primary: #2d69df;
+  --popover-foreground: #171717;
+  /* Filled buttons are ink. Ink on paper is 17:1; white on ink 17.9:1. */
+  --primary: #171717;
   --primary-foreground: #ffffff;
-  --secondary: #eef4ff;
-  --secondary-foreground: #2858b8;
-  --muted: #f1f5fb;
-  --muted-foreground: #5b687c;
-  --accent: #eef4ff;
-  --accent-foreground: #2858b8;
+  --secondary: #f1efea;
+  --secondary-foreground: #171717;
+  --muted: #f4f2ee;
+  /* 5.9:1 on paper, 5.6:1 on the panel tint. */
+  --muted-foreground: #63605a;
+  --accent: #f1efea;
+  --accent-foreground: #171717;
   --destructive: #b42318;
-  --border: #e3e9f1;
-  --input: #8a97aa;
-  --ring: #3978ea;
-  --radius: 0.75rem;
+  --border: #e7e4de;
+  --input: #8f8b83;
+  --ring: #016a71;
+  --radius: 0.375rem;
 }
 
 /* Text is never below 14px, and sonner's own toast text is 13px. */
@@ -118,11 +125,11 @@
   height: auto;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: calc(var(--radius) * 1.4);
+  border-radius: var(--radius);
   background: var(--primary);
   color: var(--primary-foreground);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button][data-action]:hover {
   background: var(--secondary-foreground);
@@ -137,13 +144,29 @@
   }
   body {
     @apply bg-background text-foreground;
-    background-image:
-      radial-gradient(60rem 30rem at 85% -10%, rgb(57 120 234 / 0.07), transparent 60%),
-      radial-gradient(40rem 24rem at -10% 30%, rgb(66 169 108 / 0.05), transparent 60%);
-    background-attachment: fixed;
+    font-feature-settings: "ss11", "calt" 0;
   }
   html {
     @apply font-sans;
+  }
+  /* The parts of the page the browser draws still belong to the design. */
+  ::selection {
+    background: rgb(1 106 113 / 0.18);
+    color: var(--color-ink);
+  }
+  textarea, input {
+    caret-color: var(--color-brand);
+  }
+  :where(a) {
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+  * {
+    scrollbar-color: #cfcbc3 transparent;
+    scrollbar-width: thin;
+  }
+  :where(.tabular-nums, [class*="font-mono"]) {
+    font-variant-numeric: tabular-nums;
   }
 }
 

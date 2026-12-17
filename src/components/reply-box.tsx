@@ -73,7 +73,7 @@ export function ReplyBox({ chat, onChange, onSend }: ReplyBoxProps) {
             <p className="flex flex-wrap items-center gap-1.5 text-unclear">
               <span>Vague words:</span>
               {vagueWords.map((word, index) => (
-                <span key={word} className="animate-pop rounded-xl bg-unclear-bg px-2.5 py-0.5 font-semibold motion-reduce:animate-none">
+                <span key={word} className="animate-pop rounded-md bg-unclear-bg px-2 py-0.5 font-medium motion-reduce:animate-none">
                   {word}
                   {index < vagueWords.length - 1 && <span className="sr-only">,</span>}
                 </span>
@@ -94,7 +94,7 @@ export function ReplyBox({ chat, onChange, onSend }: ReplyBoxProps) {
           )}
         </div>
         {showCount && (
-          <p className={cn("shrink-0 tabular-nums", tooLong ? "text-destructive" : "text-muted-foreground")}>
+          <p className={cn("shrink-0 font-mono text-xs leading-5", tooLong ? "text-destructive" : "text-muted-foreground")}>
             {used.toLocaleString("en-US")}/{room.toLocaleString("en-US")}
           </p>
         )}
@@ -103,7 +103,7 @@ export function ReplyBox({ chat, onChange, onSend }: ReplyBoxProps) {
       {replyError !== null && (
         <p
           role="alert"
-          className="mb-2 flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-3.5 py-2.5 text-sm leading-6 text-ink"
+          className="mb-2 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3.5 py-2.5 text-sm leading-6 text-ink"
         >
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
           <span className="min-w-0 break-words">{replyError}</span>
@@ -126,7 +126,7 @@ export function ReplyBox({ chat, onChange, onSend }: ReplyBoxProps) {
       )}
 
       {/* The composer, as in the paste box: one rounded card, the text and the round send button inside. */}
-      <div className="rounded-3xl border bg-card shadow-panel transition-shadow focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15">
+      <div className="rounded-xl bg-card shadow-lift transition-shadow focus-within:shadow-[0_0_0_1px_var(--color-brand),0_0_0_4px_rgb(1_106_113/0.12)]">
         <label htmlFor="reply-box" className="sr-only">
           Client replied?
         </label>
@@ -143,7 +143,7 @@ export function ReplyBox({ chat, onChange, onSend }: ReplyBoxProps) {
             aria-describedby="reply-hint reply-notes"
             aria-invalid={tooLong || undefined}
             className={cn(
-              "block min-h-12 max-h-48 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-5 py-3 text-base leading-6 text-ink outline-none [field-sizing:content] placeholder:text-[#627187]",
+              "block min-h-12 max-h-48 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-5 py-3 text-base leading-6 text-ink outline-none [field-sizing:content] placeholder:text-muted-foreground",
               updating && "cursor-wait opacity-70",
             )}
           />
@@ -159,8 +159,8 @@ export function ReplyBox({ chat, onChange, onSend }: ReplyBoxProps) {
               aria-disabled={updating || undefined}
               aria-hidden={confirming || undefined}
               className={cn(
-                "grid size-10 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_16px_rgb(47_107_223/0.28)] outline-none transition-all",
-                "hover:brightness-110 focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none",
+                "grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground outline-none transition-all",
+                "hover:bg-ink-soft focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none",
                 "disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none",
                 updating && "cursor-wait opacity-80 shadow-none",
               )}

@@ -25,8 +25,8 @@ export function TryWithout({ demoOn }: { demoOn: boolean }) {
   }
 
   return (
-    <section aria-labelledby="try-title" className="rounded-2xl border border-brand/30 bg-brand-soft p-5 sm:p-6">
-      <h2 id="try-title" className="text-base font-semibold text-ink">
+    <section aria-labelledby="try-title" className="rounded-xl bg-brand-soft p-5 ring-1 ring-hairline ring-inset sm:p-6">
+      <h2 id="try-title" className="text-base font-medium tracking-[-0.02em] text-ink">
         Just trying it out? No sign-up needed.
       </h2>
       {demoOn ? (
@@ -34,11 +34,11 @@ export function TryWithout({ demoOn }: { demoOn: boolean }) {
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             Use the shared demo account. Everyone who uses it sees its chats, so don&apos;t paste real client messages.
           </p>
-          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-xl bg-white px-4 py-3 text-sm">
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg bg-card px-4 py-3 text-sm shadow-panel">
             <dt className="text-muted-foreground">Email</dt>
-            <dd className="font-mono font-medium break-all text-ink">{DEMO_ACCOUNT.email}</dd>
+            <dd className="font-mono text-[13px] break-all text-ink">{DEMO_ACCOUNT.email}</dd>
             <dt className="text-muted-foreground">Password</dt>
-            <dd className="font-mono font-medium break-all text-ink">{DEMO_ACCOUNT.password}</dd>
+            <dd className="font-mono text-[13px] break-all text-ink">{DEMO_ACCOUNT.password}</dd>
           </dl>
           <div className="mt-3">
             <ErrorLine outcome={error} />
@@ -47,11 +47,11 @@ export function TryWithout({ demoOn }: { demoOn: boolean }) {
       ) : null}
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         {demoOn ? (
-          <button type="button" onClick={logInWithDemo} aria-disabled={busy} className={`${primaryClass} sm:flex-1`}>
+          <button type="button" onClick={logInWithDemo} aria-disabled={busy} className={`${primaryClass} whitespace-nowrap sm:flex-auto`}>
             {busy ? "Logging in…" : "Log in with the demo account"}
           </button>
         ) : null}
-        <Link href="/app" className={`${secondaryClass} sm:flex-1`}>
+        <Link href="/app" className={`${secondaryClass} whitespace-nowrap sm:flex-auto`}>
           Continue as a guest
         </Link>
       </div>

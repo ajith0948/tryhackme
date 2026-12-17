@@ -21,13 +21,6 @@ interface ReviewTabProps {
 const GROUPS: Label[] = ["confirmed", "unclear", "missing"];
 const NONE: ReadonlySet<string> = new Set();
 
-/** The bar beside a quote, in the label's colour. */
-const BAR: Record<Label, string> = {
-  confirmed: "border-l-confirmed",
-  unclear: "border-l-unclear",
-  missing: "border-l-missing",
-};
-
 export function ReviewTab({
   points,
   highlightedIds,
@@ -46,14 +39,14 @@ export function ReviewTab({
         const { word, icon: Icon, text, chip } = LABELS[label];
         return (
           <section key={label} aria-labelledby={`group-${label}`} className="space-y-3">
-            <h3 id={`group-${label}`} className={cn("flex items-center gap-2 text-base font-semibold", text)}>
-              <Icon aria-hidden="true" className="size-5" />
+            <h3 id={`group-${label}`} className={cn("flex items-center gap-2 text-[0.95rem] font-medium tracking-[-0.015em]", text)}>
+              <Icon aria-hidden="true" className="size-[18px]" />
               {word}
-              <span aria-hidden="true" className={cn("rounded-xl px-2.5 py-0.5 text-sm font-semibold tabular-nums", chip)}>
+              <span aria-hidden="true" className={cn("rounded-md px-1.5 font-mono text-xs leading-5", chip)}>
                 {group.length}
               </span>
             </h3>
-            <ul className="space-y-3">
+            <ul className="divide-y divide-hairline overflow-clip rounded-xl bg-card shadow-panel">
               {ordered.map((point, index) => (
                 <PointCard
                   key={point.id}
@@ -79,31 +72,31 @@ function YouProposed({ proposals }: { proposals: Proposal[] }) {
   const open = proposals.filter((p) => !p.settled).length;
   return (
     <section aria-labelledby="group-proposed" className="space-y-3">
-      <h3 id="group-proposed" className="flex items-center gap-2 text-base font-semibold text-ink">
-        <MessageSquareQuote aria-hidden="true" className="size-5 text-brand" />
+      <h3 id="group-proposed" className="flex items-center gap-2 text-[0.95rem] font-medium tracking-[-0.015em] text-ink">
+        <MessageSquareQuote aria-hidden="true" className="size-[18px] text-brand" />
         You proposed
-        <span aria-hidden="true" className="rounded-xl bg-brand-soft px-2.5 py-0.5 text-sm font-semibold tabular-nums text-primary">
+        <span aria-hidden="true" className="rounded-md bg-teal-wash px-1.5 font-mono text-xs leading-5 text-brand">
           {proposals.length}
         </span>
       </h3>
       <p className="text-sm leading-relaxed text-muted-foreground">
         Your own words in the chat. They never count as agreed. {open > 0 ? "The questions ask the client to confirm the ones still open." : "The client's own words settled each of these."}
       </p>
-      <ul className="space-y-3">
+      <ul className="divide-y divide-hairline overflow-clip rounded-xl border border-dashed border-input/50 bg-card">
         {proposals.map((p) => (
-          <li key={p.id} className="rounded-xl border border-dashed bg-card p-3.5 sm:p-4">
+          <li key={p.id} className="px-4 py-3.5 sm:px-5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h4 className="min-w-0 text-base font-semibold break-words text-ink">{p.title}</h4>
+              <h4 className="min-w-0 text-[0.95rem] font-medium tracking-[-0.01em] break-words text-ink">{p.title}</h4>
               <span
                 className={cn(
-                  "rounded-xl px-2.5 py-0.5 text-sm font-semibold",
+                  "rounded-md px-2 py-0.5 text-xs font-medium",
                   p.settled ? "bg-confirmed-bg text-confirmed" : "bg-unclear-bg text-unclear",
                 )}
               >
                 {p.settled ? "Client confirmed this topic" : "Not confirmed by the client"}
               </span>
             </div>
-            <p className="mt-2 rounded-lg border-l-4 border-l-brand bg-panel/70 px-3 py-2 text-sm leading-relaxed break-words text-ink">
+            <p className="mt-1.5 -indent-[0.4em] text-[15px] leading-relaxed break-words text-ink">
               “{p.quote.text}”
             </p>
           </li>
@@ -126,14 +119,15 @@ interface PointCardProps {
 function PointCard({ point, index, highlighted, answered, flashing, onQuoteClick }: PointCardProps) {
   const quote = point.quote === null ? null : `“${point.quote.text}”`;
   const { icon: Icon, chip } = LABELS[point.label];
-  const quoteClasses = cn("block min-w-0 rounded-lg border-l-4 bg-panel/70 px-3 py-2 text-left text-sm leading-relaxed break-words text-ink", BAR[point.label]);
+  // Typeset as a quote, with the opening mark hanging in the margin: the client's words are the evidence.
+  const quoteClasses = "block min-w-0 -indent-[0.4em] text-left text-[15px] leading-relaxed break-words text-ink";
   return (
     <li
       id={`point-${point.id}`}
       tabIndex={-1}
       className={cn(
-        "rounded-xl border bg-card p-3.5 shadow-sm outline-none transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-4",
-        answered && "border-dashed bg-panel/40 shadow-none",
+        "px-4 py-4 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none sm:px-5",
+        answered && "bg-paper",
         flashing && "animate-flash",
       )}
     >
@@ -141,18 +135,18 @@ function PointCard({ point, index, highlighted, answered, flashing, onQuoteClick
         style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
         className="flex animate-fade-up gap-3 motion-reduce:animate-none"
       >
-      <span className={cn("mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl", answered ? "bg-missing-bg text-missing" : chip)}>
-        <Icon aria-hidden="true" className="size-5" />
+      <span className={cn("grid size-7 shrink-0 place-items-center rounded-full", answered ? "bg-missing-bg text-missing" : chip)}>
+        <Icon aria-hidden="true" className="size-4" />
       </span>
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h4 className="min-w-0 text-base font-semibold break-words text-ink">
+          <h4 className="min-w-0 text-[0.95rem] font-medium tracking-[-0.01em] break-words text-ink">
             {exclusionPrefix(point)}
             {point.title}
           </h4>
-          <span className="rounded-xl bg-panel px-2.5 py-0.5 text-sm text-muted-foreground">{CATEGORY_LABEL[point.category]}</span>
+          <span className="font-mono text-xs text-muted-foreground">{CATEGORY_LABEL[point.category]}</span>
           {answered && (
-            <span className="inline-flex items-center gap-1 rounded-xl bg-confirmed-bg px-2.5 py-0.5 text-sm font-semibold text-confirmed">
+            <span className="inline-flex items-center gap-1 rounded-md bg-confirmed-bg px-2 py-0.5 text-xs font-medium text-confirmed">
               <CircleCheck aria-hidden="true" className="size-3.5 shrink-0" />
               Answered in the reply
             </span>
@@ -163,7 +157,7 @@ function PointCard({ point, index, highlighted, answered, flashing, onQuoteClick
             <button
               type="button"
               onClick={() => onQuoteClick(point)}
-              className={cn(quoteClasses, "min-h-11 w-full cursor-pointer outline-none transition-colors hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring")}
+              className={cn(quoteClasses, "-mx-2 min-h-11 w-[calc(100%+1rem)] cursor-pointer rounded-md px-2 py-1.5 outline-none transition-colors hover:bg-teal-wash focus-visible:ring-2 focus-visible:ring-ring")}
             >
               {quote}
             </button>

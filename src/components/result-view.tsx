@@ -199,8 +199,8 @@ export function ResultView({
   const answeredIds = useMemo(() => answeredLater(chat), [chat]);
 
   const tabClass =
-    "h-11 flex-auto gap-1.5 rounded-lg px-1.5 text-sm leading-tight whitespace-normal text-muted-foreground transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring data-active:text-primary sm:px-3 " +
-    "group-data-horizontal/tabs:after:bottom-[-1px] after:h-0.5 after:origin-center after:scale-x-0 after:bg-primary after:opacity-100 after:transition-transform after:duration-300 data-active:after:scale-x-100 motion-reduce:after:transition-none";
+    "h-11 flex-auto gap-1.5 rounded-lg px-1.5 text-sm leading-tight whitespace-normal text-muted-foreground transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring data-active:text-brand sm:px-3 " +
+    "group-data-horizontal/tabs:after:bottom-[-1px] after:h-0.5 after:origin-center after:scale-x-0 after:bg-brand after:opacity-100 after:transition-transform after:duration-300 data-active:after:scale-x-100 motion-reduce:after:transition-none";
 
   return (
     <>
@@ -232,7 +232,7 @@ export function ResultView({
         subtitle="The important details, at a glance."
         className="mb-6 [animation-delay:120ms]"
       >
-        <div className="px-5 py-5 sm:px-6">
+        <div className="pt-5">
           <h2 ref={heading} tabIndex={-1} className="sr-only">
             Review finished. {verdictTitle}. {confirmed} confirmed, {unclearWords(unclear, answeredIds.size)}, {missing}{" "}
             missing.
@@ -241,7 +241,7 @@ export function ResultView({
           {/* Always on the page, so screen readers announce the line when it appears. */}
           <div role="status">
             {chat.updating && (
-              <p className="mb-5 flex animate-fade-in items-center gap-2.5 rounded-xl bg-brand-soft px-4 py-3 text-sm font-semibold text-primary">
+              <p className="mb-5 flex animate-fade-in items-center gap-2.5 rounded-lg bg-teal-wash px-4 py-3 text-sm font-medium text-brand">
                 <LoaderCircle aria-hidden="true" className="size-5 shrink-0 animate-spin motion-reduce:animate-none" />
                 {/* The quick check's Try again also updates the result, but there is no reply to check then. */}
                 {chat.updateKind === "reply" ? "Checking the reply…" : "Reviewing the message again…"}
@@ -269,7 +269,7 @@ export function ResultView({
                     type="button"
                     variant="outline"
                     onClick={() => ask("retry")}
-                    className="min-h-11 gap-2 rounded-xl bg-card px-4 text-sm transition-all hover:-translate-y-0.5 hover:shadow-lift focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                    className="min-h-11 gap-2 rounded-xl bg-card px-4 text-sm transition-all hover:shadow-lift focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none"
                   >
                     <RotateCcw aria-hidden="true" className="size-4" />
                     Try again
@@ -304,7 +304,7 @@ export function ResultView({
               <TabsList
                 variant="line"
                 activateOnFocus
-                className="sticky top-0 z-10 max-md:top-[69px] h-auto w-full gap-0 rounded-none border-b bg-card/95 p-0 backdrop-blur-sm group-data-horizontal/tabs:h-auto"
+                className="sticky top-0 z-10 max-md:top-[69px] h-auto w-full gap-0 rounded-none border-b border-hairline bg-background/95 p-0 backdrop-blur-sm group-data-horizontal/tabs:h-auto"
               >
                 <TabsTrigger value="review" className={tabClass}>
                   Review
@@ -316,7 +316,7 @@ export function ResultView({
                   Questions
                   <span
                     aria-hidden="true"
-                    className="grid min-w-6 place-items-center rounded-xl bg-brand-soft px-1.5 text-sm leading-6 font-semibold text-primary tabular-nums"
+                    className="grid min-w-6 place-items-center rounded-md bg-panel px-1.5 font-mono text-xs leading-6 text-ink-soft"
                   >
                     {draft.questions.length}
                   </span>

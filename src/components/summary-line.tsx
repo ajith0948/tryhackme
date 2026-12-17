@@ -40,27 +40,25 @@ interface CellProps {
 }
 
 function Cell({ label, count, index, note }: CellProps) {
-  const { word, icon: Icon, chip } = LABELS[label];
+  const { word, icon: Icon } = LABELS[label];
   const shown = useCountUp(count);
   return (
     <li
       style={{ animationDelay: `${index * 80}ms` }}
-      className="flex min-w-0 animate-fade-up flex-col items-center gap-1.5 px-1 py-4 text-center transition-colors hover:bg-brand-soft/50 xl:flex-row xl:justify-center xl:gap-2.5 xl:px-2 xl:text-left"
+      className="flex min-w-0 animate-fade-up flex-col gap-2 px-3.5 py-3.5 sm:px-5 sm:py-4"
     >
-      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full xl:size-10", chip)}>
-        <Icon aria-hidden="true" className="size-5" />
+      <span className={cn("flex items-center gap-1.5 text-sm font-medium whitespace-nowrap", LABELS[label].text)}>
+        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        {word}
       </span>
-      <span className="min-w-0">
-        <span aria-hidden="true" className="block text-3xl leading-none font-bold text-ink tabular-nums sm:text-4xl">
-          {shown}
+      <span aria-hidden="true" className="block text-[2rem] leading-none font-medium tracking-[-0.05em] text-ink tabular-nums sm:text-[2.4rem]">
+        {shown}
+      </span>
+      {note && (
+        <span aria-hidden="true" className="block text-sm leading-5 text-balance text-confirmed">
+          {note}
         </span>
-        <span className={cn("mt-1 block text-sm font-semibold whitespace-nowrap", LABELS[label].text)}>{word}</span>
-        {note && (
-          <span aria-hidden="true" className="mt-0.5 block text-sm leading-5 text-balance text-confirmed">
-            {note}
-          </span>
-        )}
-      </span>
+      )}
     </li>
   );
 }
@@ -71,13 +69,13 @@ interface SummaryLineProps {
   answered?: number;
 }
 
-/** A dashboard strip: three cells, each with an icon, a big number and the label word. */
+/** A dashboard strip: three cells, each with the label word and its icon over a big number. */
 export function SummaryLine({ summary, answered = 0 }: SummaryLineProps) {
   const { confirmed, unclear, missing } = summary;
   return (
     <ul
       aria-label={`Summary: ${confirmed} confirmed, ${unclearWords(unclear, answered)}, ${missing} missing`}
-      className="grid grid-cols-3 divide-x overflow-hidden rounded-2xl border bg-card"
+      className="grid grid-cols-3 divide-x divide-hairline overflow-hidden rounded-xl bg-card shadow-panel"
     >
       {ORDER.map((label, index) => (
         <Cell

@@ -61,14 +61,14 @@ export function ChatList({ chats, currentId, onNew, onOpen, onDelete }: ChatList
         ref={newButton}
         type="button"
         onClick={onNew}
-        className="flex min-h-11 w-full shrink-0 items-center gap-2.5 rounded-xl bg-brand-soft px-3 text-sm font-semibold text-primary outline-none transition-colors hover:bg-brand/15 hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-11 w-full shrink-0 items-center gap-2.5 rounded-lg bg-card px-3 text-sm font-medium text-ink shadow-panel outline-none transition-shadow hover:shadow-lift focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Plus aria-hidden="true" className="size-[18px]" />
         New chat
       </button>
 
       {/* Names the list for screen readers, so it is real text: 14px, not a tiny caps label. */}
-      <p id="chats-label" className="mt-5 px-3 text-sm font-semibold text-muted-foreground">
+      <p id="chats-label" className="mt-5 px-3 text-sm font-medium text-muted-foreground">
         Chats
       </p>
       <div className="relative mt-1.5 flex min-h-0 flex-1 flex-col">
@@ -88,14 +88,14 @@ export function ChatList({ chats, currentId, onNew, onOpen, onDelete }: ChatList
         <div
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute inset-x-0 top-0 h-8 bg-linear-to-b from-card to-transparent transition-opacity",
+            "pointer-events-none absolute inset-x-0 top-0 h-8 bg-linear-to-b from-panel to-transparent transition-opacity",
             moreAbove ? "opacity-100" : "opacity-0",
           )}
         />
         <div
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-b from-transparent to-card transition-opacity",
+            "pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-b from-transparent to-panel transition-opacity",
             moreBelow ? "opacity-100" : "opacity-0",
           )}
         />
@@ -118,20 +118,20 @@ function ChatRow({ chat, current, onOpen, onDelete }: ChatRowProps) {
   const unseen = chat.round > chat.seenRound;
 
   return (
-    <li className={cn("group relative rounded-xl transition-colors", current ? "bg-brand-soft" : "hover:bg-panel")}>
+    <li className={cn("group relative rounded-lg transition-colors", current ? "bg-teal-wash" : "hover:bg-brand-soft")}>
       <button
         id={chatRowId(chat.id)}
         type="button"
         aria-current={current ? "true" : undefined}
         onClick={onOpen}
         className={cn(
-          "flex min-h-11 w-full min-w-0 flex-col justify-center rounded-xl py-2 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex min-h-11 w-full min-w-0 flex-col justify-center rounded-lg py-2 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
           // The title gets the whole width. Room is kept for the delete button only while it shows.
           "pr-12 pointer-fine:pr-3 pointer-fine:group-focus-within:pr-12 pointer-fine:group-hover:pr-12",
         )}
       >
         <span className="flex w-full min-w-0 items-center gap-2">
-          <span title={title} className={cn("truncate text-sm", current ? "font-semibold text-primary" : "font-medium text-ink")}>
+          <span title={title} className={cn("truncate text-sm", current ? "font-medium text-brand" : "text-ink")}>
             {title}
           </span>
           {unseen && (

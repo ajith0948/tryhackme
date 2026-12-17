@@ -22,17 +22,17 @@ export function useHeadingFocus<T extends HTMLElement>(view: string) {
 }
 
 export const inputClass =
-  "min-h-11 w-full rounded-xl border border-[#7f8ca0] bg-background px-3 text-base text-ink outline-none transition-shadow placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/50";
+  "min-h-11 w-full rounded-lg border border-input/70 bg-card px-3 text-base text-ink outline-none transition-shadow placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20";
 
 export const primaryClass =
-  "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground shadow-[0_4px_10px_rgb(57_120_234/0.25)] outline-none transition-all hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:pointer-events-none aria-disabled:opacity-60";
+  "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground outline-none transition-colors hover:bg-ink-soft focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:pointer-events-none aria-disabled:opacity-60";
 
 // "Busy" uses aria-disabled, not disabled: a disabled button drops keyboard focus, and useSend ignores a second press anyway.
 export const secondaryClass =
-  "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 text-sm font-semibold text-ink outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-60";
+  "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-card px-4 text-sm font-medium text-ink shadow-panel outline-none transition-colors hover:bg-paper hover:shadow-lift focus-visible:ring-2 focus-visible:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-60";
 
 export const linkClass =
-  "inline-flex min-h-11 items-center justify-center rounded text-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex min-h-11 items-center justify-center rounded text-sm font-medium text-ink underline decoration-ink/30 underline-offset-4 outline-none hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ring";
 
 /** Label above a field. The hint, if any, is read with the field. */
 export function Field({
@@ -48,7 +48,7 @@ export function Field({
   const hintId = `${id}-hint`;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-semibold text-ink">
+      <label htmlFor={id} className="text-sm font-medium text-ink">
         {label}
       </label>
       {children({ id, describedBy: hint ? hintId : undefined })}
@@ -131,7 +131,7 @@ export function PasswordField({
             aria-pressed={shown}
             aria-label={shown ? "Hide password" : "Show password"}
             onClick={() => setShown((s) => !s)}
-            className="absolute inset-y-0 right-0 inline-flex min-h-11 items-center gap-1.5 rounded-r-xl px-3 text-sm font-semibold text-muted-foreground outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
+            className="absolute inset-y-0 right-0 inline-flex min-h-11 items-center gap-1.5 rounded-r-xl px-3 text-sm font-medium text-muted-foreground outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
           >
             {shown ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
             {shown ? "Hide" : "Show"}

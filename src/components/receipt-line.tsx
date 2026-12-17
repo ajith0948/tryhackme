@@ -14,18 +14,20 @@ export function ReceiptLine({ receipt }: { receipt: Receipt | null }) {
   const nothingWrong = receipt.rejected.length === 0 && receipt.downgraded.length === 0;
 
   return (
-    <div className="animate-fade-up rounded-xl border bg-panel/60 text-sm transition-colors [animation-delay:200ms] hover:bg-panel">
+    <div className="animate-fade-up rounded-lg border border-hairline text-sm transition-colors [animation-delay:200ms] hover:bg-panel/60">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={detailsId}
         onClick={() => setOpen(!open)}
-        className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left outline-none focus-visible:ring-4 focus-visible:ring-brand/30"
+        className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left outline-none focus-visible:ring-4 focus-visible:ring-brand/30"
       >
-        <ShieldCheck aria-hidden="true" className="size-5 shrink-0 text-confirmed" />
+        <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-confirmed" />
         <span className="min-w-0 flex-1 break-words text-ink">
-          Checked by code: AI proposed {receipt.proposed} · {receipt.verified} verified · {receipt.rejected.length}{" "}
-          rejected
+          Checked by code:{" "}
+          <span className="font-mono text-xs text-ink-soft">
+            AI proposed {receipt.proposed} · {receipt.verified} verified · {receipt.rejected.length} rejected
+          </span>
         </span>
         <ChevronDown
           aria-hidden="true"
@@ -38,7 +40,7 @@ export function ReceiptLine({ receipt }: { receipt: Receipt | null }) {
           {receipt.rejected.length > 0 && (
             <ul className="space-y-2">
               {receipt.rejected.map((claim, index) => (
-                <li key={index} className="rounded-lg bg-card px-3 py-2">
+                <li key={index} className="rounded-md bg-paper px-3 py-2 shadow-panel">
                   <span className="sr-only">Rejected: </span>
                   <ClaimText claim={claim} struck />
                   <span className="block text-muted-foreground">{claim.reason}</span>
@@ -49,7 +51,7 @@ export function ReceiptLine({ receipt }: { receipt: Receipt | null }) {
           {receipt.downgraded.length > 0 && (
             <ul className="space-y-2">
               {receipt.downgraded.map((claim, index) => (
-                <li key={index} className="rounded-lg bg-card px-3 py-2">
+                <li key={index} className="rounded-md bg-paper px-3 py-2 shadow-panel">
                   <span className="font-medium text-unclear">Moved to Unclear: </span>
                   <ClaimText claim={claim} />
                   <span className="block text-muted-foreground">{claim.reason}</span>

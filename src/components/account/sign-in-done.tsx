@@ -68,8 +68,8 @@ export function SignInDone({ error, smallWindow }: { error: string; smallWindow:
   const showLink = who === "out" && !(smallWindow && failed);
 
   return (
-    <div className="rounded-2xl border bg-white p-6 shadow-panel">
-      <h1 ref={headingRef} tabIndex={-1} className="text-lg font-semibold leading-snug text-ink outline-none">
+    <div className="rounded-xl bg-card p-6 shadow-panel">
+      <h1 ref={headingRef} tabIndex={-1} className="text-lg font-medium leading-snug text-ink outline-none">
         {text}
       </h1>
       {showLink ? (

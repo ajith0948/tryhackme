@@ -15,30 +15,23 @@ interface PanelProps {
   children: ReactNode;
 }
 
-/** A white card with a header: an icon tile, a title, a line under it and a small step label. */
+/** A section on the page with a header row: a small icon, a title and a line beside it, and an optional step label. */
 export function Panel({ id, icon: Icon, tone, title, subtitle, step, className, children }: PanelProps) {
   return (
     <section
       aria-labelledby={id}
-      className={cn("min-w-0 animate-fade-up overflow-clip rounded-2xl border bg-card shadow-panel", className)}
+      className={cn("min-w-0 animate-fade-up", className)}
     >
-      <div className="flex items-center gap-3 border-b px-5 py-5 sm:px-6">
-        <span
-          className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-xl",
-            tone === "blue" ? "bg-brand-soft text-brand" : "bg-confirmed-bg text-confirmed",
-          )}
-        >
-          <Icon aria-hidden="true" className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <h2 id={id} className="text-base leading-tight font-semibold text-ink">
+      <div className="flex items-baseline gap-2.5 border-b border-hairline pb-3">
+        <Icon aria-hidden="true" className={cn("size-4 shrink-0 translate-y-0.5", tone === "blue" ? "text-brand" : "text-confirmed")} />
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+          <h2 id={id} className="text-[0.95rem] leading-tight font-medium tracking-[-0.02em] text-ink">
             {title}
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+          <p className="text-sm text-muted-foreground">{subtitle}</p>
         </div>
         {step && (
-          <span aria-hidden="true" className="ml-auto hidden shrink-0 text-sm font-bold tracking-[0.1em] whitespace-nowrap text-[#8c99ad] xl:block">
+          <span aria-hidden="true" className="ml-auto hidden shrink-0 font-mono text-xs whitespace-nowrap text-muted-foreground xl:block">
             {step}
           </span>
         )}

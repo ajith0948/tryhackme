@@ -28,27 +28,27 @@ const CARDS: { label: Label; name: string; lines: string[] }[] = [
 
 // Product label colours from globals.css: dark text on a pale background.
 const CARD_TONE: Record<Label, string> = {
-  confirmed: "border-confirmed/20 bg-confirmed-bg text-confirmed",
-  unclear: "border-unclear/20 bg-unclear-bg text-unclear",
-  missing: "border-missing/20 bg-missing-bg text-missing",
+  confirmed: "bg-confirmed-bg text-confirmed",
+  unclear: "bg-unclear-bg text-unclear",
+  missing: "bg-missing-bg text-missing",
 };
 
 export function Example() {
   return (
     <section aria-labelledby="example-title" className="min-w-0 motion-safe:animate-fade-up">
-      <h2 id="example-title" className="text-2xl font-bold tracking-[-0.02em] text-ink">
+      <h2 id="example-title" className="text-2xl font-medium tracking-[-0.035em] text-ink">
         {HEADING}
       </h2>
 
-      <figure className="mt-5 rounded-2xl border bg-card p-5 shadow-panel">
-        <figcaption className="text-sm font-semibold text-muted-foreground">{WROTE_LABEL}</figcaption>
-        <p className="mt-2 max-w-md rounded-2xl rounded-tl-sm bg-panel p-4 text-base text-ink">{SAMPLE}</p>
+      <figure className="mt-5">
+        <figcaption className="text-sm font-medium text-muted-foreground">{WROTE_LABEL}</figcaption>
+        <p className="mt-2 max-w-md rounded-2xl rounded-tl-sm border border-hairline bg-brand-soft p-4 text-base text-ink">{SAMPLE}</p>
       </figure>
 
       <ul className="mt-4 grid gap-3 md:grid-cols-3">
         {CARDS.map(({ label, name, lines }) => (
-          <li key={label} className={`rounded-2xl border p-4 ${CARD_TONE[label]}`}>
-            <p className="text-sm font-bold">{name}</p>
+          <li key={label} className={`rounded-lg p-4 ${CARD_TONE[label]}`}>
+            <p className="text-sm font-medium">{name}</p>
             <ul className="mt-2 space-y-1 text-sm text-ink">
               {lines.map((line) => (
                 <li key={line}>{line}</li>
@@ -59,7 +59,7 @@ export function Example() {
       </ul>
 
       <p className="mt-5 text-base text-ink">{LEAD_IN}</p>
-      <blockquote className="mt-2 rounded-xl border-l-4 border-brand bg-brand-soft p-4 text-base text-ink">
+      <blockquote className="mt-2 rounded-lg border border-hairline bg-paper p-4 text-base text-ink">
         {QUESTION}
       </blockquote>
     </section>

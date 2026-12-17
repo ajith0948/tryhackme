@@ -138,7 +138,7 @@ export function AppShell({ guest = false }: { guest?: boolean }) {
         onOpen={onOpen}
         onDelete={deleteChat}
       />
-      <div className="mt-4 shrink-0 border-t pt-4">
+      <div className="mt-4 shrink-0 border-t border-hairline pt-4">
         {guest ? (
           <GuestNote />
         ) : (
@@ -155,16 +155,16 @@ export function AppShell({ guest = false }: { guest?: boolean }) {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 flex-col overflow-hidden border-r bg-card px-3 pt-6 pb-4 md:flex">
+      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 flex-col overflow-hidden border-r border-hairline bg-panel px-3 pt-6 pb-4 md:flex">
         {sidebar(openChat)}
       </aside>
 
       <Dialog.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b bg-card/95 px-4 py-3 backdrop-blur md:hidden">
+          <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-hairline bg-background/90 px-4 py-3 backdrop-blur md:hidden">
             <Dialog.Trigger
               aria-label="Open your chats"
-              className="grid size-11 place-items-center rounded-xl text-ink outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+              className="grid size-11 place-items-center rounded-lg text-ink outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Menu aria-hidden="true" className="size-5" />
             </Dialog.Trigger>
@@ -173,7 +173,7 @@ export function AppShell({ guest = false }: { guest?: boolean }) {
               type="button"
               aria-label="New chat"
               onClick={newChat}
-              className="grid size-11 place-items-center rounded-xl text-primary outline-none transition-colors hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
+              className="grid size-11 place-items-center rounded-lg text-ink outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Plus aria-hidden="true" className="size-5" />
             </button>
@@ -186,7 +186,7 @@ export function AppShell({ guest = false }: { guest?: boolean }) {
 
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-40 bg-ink/30 md:hidden" />
-          <Dialog.Popup className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)] flex-col overflow-y-auto border-r bg-card px-3 pt-5 pb-4 shadow-panel outline-none md:hidden">
+          <Dialog.Popup className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)] flex-col overflow-y-auto border-r border-hairline bg-panel px-3 pt-5 pb-4 shadow-lift outline-none md:hidden">
             <Dialog.Title className="sr-only">Your chats</Dialog.Title>
             {sidebar(openChat)}
           </Dialog.Popup>

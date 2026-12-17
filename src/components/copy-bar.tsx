@@ -87,7 +87,7 @@ export function CopyLabel({ done, children }: { done: boolean; children: ReactNo
 export function CopyFallback({ blocked, onClose }: { blocked: BlockedCopy | null; onClose(): void }) {
   if (!blocked) return null;
   return (
-    <div className="animate-fade-up space-y-2 rounded-2xl border border-destructive/60 bg-card p-4 shadow-panel motion-reduce:animate-none">
+    <div className="animate-fade-up space-y-2 rounded-xl border border-destructive/60 bg-card p-4 shadow-panel motion-reduce:animate-none">
       <p role="alert" className="text-sm leading-6 text-ink">
         Copying is blocked here. Select the text below and copy it.
       </p>
@@ -98,13 +98,13 @@ export function CopyFallback({ blocked, onClose }: { blocked: BlockedCopy | null
         aria-label={`${blocked.label}: text to copy`}
         onFocus={(event) => event.currentTarget.select()}
         onKeyDown={(event) => event.key === "Escape" && onClose()}
-        className="max-h-64 min-h-32 rounded-xl border-input bg-[#fcfdff] p-3 text-sm leading-6 focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/15 md:text-sm"
+        className="max-h-64 min-h-32 rounded-lg border-input bg-card p-3 text-sm leading-6 focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/15 md:text-sm"
       />
       <Button
         type="button"
         variant="ghost"
         onClick={onClose}
-        className="h-11 rounded-xl bg-brand-soft px-4 text-primary hover:bg-brand-soft hover:text-primary"
+        className="h-11 rounded-lg bg-brand-soft px-4 text-ink hover:bg-panel hover:text-ink"
       >
         Close
       </Button>
@@ -139,7 +139,7 @@ export function CopyBar({ draft, followUp = false }: CopyBarProps) {
               disabled={text === ""}
               onClick={() => copy(id, label, text)}
               className={cn(
-                "h-11 min-w-0 gap-2 rounded-xl bg-brand-soft px-4 text-sm font-semibold text-primary transition-all hover:-translate-y-0.5 hover:bg-brand-soft hover:text-primary focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transform-none motion-reduce:transition-none",
+                "h-10 min-w-0 gap-2 rounded-lg bg-transparent px-3.5 text-sm font-normal text-ink-soft ring-1 ring-hairline transition-colors ring-inset hover:bg-panel hover:text-ink focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none",
                 kind === "questions" ? "w-full xl:w-auto" : "flex-1 xl:flex-none",
                 done && "bg-confirmed text-white hover:bg-confirmed hover:text-white",
               )}

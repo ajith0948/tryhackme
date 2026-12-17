@@ -15,7 +15,7 @@ export function DiscardConfirm({ action, onConfirm, onCancel }: DiscardConfirmPr
   return (
     <div
       role="alert"
-      className="animate-pop space-y-3 rounded-2xl border border-unclear/30 bg-unclear-bg p-4 text-sm shadow-panel motion-reduce:animate-none"
+      className="animate-pop space-y-3 rounded-xl border border-unclear/30 bg-unclear-bg p-4 text-sm shadow-panel motion-reduce:animate-none"
     >
       <p className="flex items-start gap-2.5 text-base leading-6 font-medium text-ink">
         <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-unclear" />
@@ -26,7 +26,7 @@ export function DiscardConfirm({ action, onConfirm, onCancel }: DiscardConfirmPr
           type="button"
           variant="ghost"
           onClick={onConfirm}
-          className="h-11 rounded-xl border border-unclear/40 bg-white px-4 font-semibold text-unclear transition-transform hover:-translate-y-0.5 hover:bg-white hover:text-unclear motion-reduce:transform-none"
+          className="h-11 rounded-lg border border-unclear/40 bg-white px-4 font-medium text-unclear transition-transform hover:bg-white hover:text-unclear motion-reduce:transform-none"
         >
           {action}
         </Button>
@@ -34,7 +34,7 @@ export function DiscardConfirm({ action, onConfirm, onCancel }: DiscardConfirmPr
           type="button"
           autoFocus
           onClick={onCancel}
-          className="h-11 rounded-xl bg-primary px-4 font-semibold text-white transition-transform hover:-translate-y-0.5 hover:bg-primary focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transform-none"
+          className="h-11 rounded-lg bg-primary px-4 font-medium text-white transition-transform hover:bg-primary focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transform-none"
         >
           Keep editing
         </Button>

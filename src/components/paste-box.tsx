@@ -49,11 +49,11 @@ export function PasteBox({
   return (
     <div className="flex min-h-[70vh] flex-col justify-center gap-6 animate-fade-up">
       <div className="text-center">
-        <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">What did your client say?</h1>
-        <p className="mt-2 text-base text-muted-foreground">Paste their message. We mark what is clear and what is vague.</p>
+        <h1 className="text-[1.9rem] leading-tight font-medium tracking-[-0.045em] text-balance text-ink sm:text-[2.6rem]">What did your client say?</h1>
+        <p className="mt-3 text-base text-muted-foreground">Paste their message. We mark what is clear and what is vague.</p>
       </div>
 
-      <div className="rounded-3xl border bg-card shadow-panel transition-shadow focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15">
+      <div className="rounded-2xl bg-card shadow-panel transition-shadow focus-within:shadow-[0_0_0_1px_var(--color-brand),0_0_0_4px_rgb(1_106_113/0.12)]">
         <label htmlFor="client-message" className="sr-only">
           Your client&apos;s message
         </label>
@@ -67,17 +67,17 @@ export function PasteBox({
           aria-describedby="paste-notes"
           aria-invalid={tooLong || undefined}
           rows={3}
-          className="block max-h-96 min-h-28 w-full resize-y rounded-t-3xl bg-transparent px-5 pt-5 pb-2 text-base leading-7 text-ink outline-none placeholder:text-[#627187]"
+          className="block max-h-96 min-h-28 w-full resize-none rounded-t-2xl [field-sizing:content] bg-transparent px-5 pt-5 pb-2 text-base leading-7 text-ink outline-none placeholder:text-muted-foreground"
         />
-        <div className="flex items-center justify-between gap-3 px-4 pb-3">
-          <p className={cn("text-sm tabular-nums", tooLong ? "text-destructive" : "text-muted-foreground")}>
+        <div className="flex items-center justify-between gap-3 border-t border-hairline/70 py-2.5 pr-2.5 pl-5">
+          <p className={cn("font-mono text-xs", tooLong ? "text-destructive" : "text-muted-foreground")}>
             {text.length.toLocaleString("en-US")}/{MAX_CHARS.toLocaleString("en-US")}
           </p>
           <button
             type="button"
             onClick={onReview}
             disabled={!canReview}
-            className="grid size-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_16px_rgb(47_107_223/0.28)] outline-none transition-all hover:brightness-110 focus-visible:ring-4 focus-visible:ring-brand/30 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+            className="grid size-11 place-items-center rounded-lg bg-primary text-primary-foreground outline-none transition-all hover:bg-ink-soft focus-visible:ring-4 focus-visible:ring-brand/30 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
           >
             <ArrowUp aria-hidden="true" className="size-5" />
             <span className="sr-only">Review</span>
@@ -90,7 +90,7 @@ export function PasteBox({
           <p className="flex flex-wrap items-center gap-1.5 text-unclear">
             <span>Vague words:</span>
             {vagueWords.map((word, index) => (
-              <span key={word} className="animate-pop rounded-full bg-unclear-bg px-2.5 py-0.5 font-semibold">
+              <span key={word} className="animate-pop rounded-md bg-unclear-bg px-2 py-0.5 font-medium">
                 {word}
                 {index < vagueWords.length - 1 && <span className="sr-only">,</span>}
               </span>
@@ -110,15 +110,15 @@ export function PasteBox({
       </div>
 
       {isChat && (
-        <fieldset className="animate-fade-up space-y-2 rounded-2xl border bg-card px-4 py-3" aria-describedby="client-pick-note">
-          <legend className="px-1 text-sm font-semibold text-ink">This is a chat. Who is the client?</legend>
-          <div className="flex flex-wrap gap-2">
+        <fieldset className="animate-fade-up space-y-2.5 rounded-xl bg-card px-4 pt-0 pb-3.5 shadow-panel" aria-describedby="client-pick-note">
+          <legend className="float-left w-full px-0 pt-3 pb-1 text-sm font-medium text-ink">This is a chat. Who is the client?</legend>
+          <div className="clear-left flex flex-wrap gap-2">
             {speakers.map((name) => (
               <label
                 key={name}
                 className={cn(
                   "flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-medium outline-none transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
-                  name === chosen ? "border-brand bg-brand-soft text-primary" : "bg-card text-ink hover:bg-brand-soft",
+                  name === chosen ? "border-brand bg-teal-wash text-brand" : "bg-card text-ink hover:bg-panel",
                 )}
               >
                 <input
@@ -141,14 +141,14 @@ export function PasteBox({
       )}
 
       <div className="space-y-2">
-        <p className="text-sm font-medium text-ink">No message handy? Try a sample:</p>
+        <p className="text-sm text-muted-foreground">No message handy? Try a sample:</p>
         <div className="flex flex-wrap gap-2">
           {SAMPLES.map((sample) => (
             <button
               key={sample.id}
               type="button"
               onClick={() => onChange(sample.text)}
-              className="min-h-11 rounded-full border bg-card px-4 py-2 text-left text-sm font-medium text-primary outline-none transition-colors hover:border-brand/40 hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-h-11 rounded-full border bg-card px-4 py-2 text-left text-sm text-ink outline-none transition-colors hover:border-input/60 hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring"
             >
               {sample.name}
             </button>
@@ -157,7 +157,7 @@ export function PasteBox({
       </div>
 
       <p className="flex gap-2.5 text-xs leading-relaxed text-muted-foreground">
-        <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
+        <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <span>
           {saved
             ? "Don't paste passwords or payment details. We hide email addresses, Indian mobile numbers and phone numbers that start with +. Your chats are saved to your account, encrypted. "

@@ -23,18 +23,18 @@ export function BriefTab({ draft, dispatch }: BriefTabProps) {
 
       <section
         aria-labelledby="brief-title"
-        className="animate-fade-up overflow-hidden rounded-2xl border bg-card shadow-panel motion-reduce:animate-none"
+        className="animate-fade-up overflow-hidden rounded-xl bg-card shadow-panel motion-reduce:animate-none"
       >
-        <div className="flex items-center gap-2.5 border-b bg-brand-soft/60 px-4 py-3 sm:px-5">
-          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-brand shadow-sm">
+        <div className="flex items-center gap-2.5 border-b border-hairline px-4 py-3.5 sm:px-5">
+          <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-soft text-ink">
             <FileText className="size-4" />
           </span>
           {/* Focusable, so "See the brief" can move focus here. */}
-          <h3 id="brief-title" tabIndex={-1} className="text-base font-semibold text-ink outline-none">
+          <h3 id="brief-title" tabIndex={-1} className="text-base font-medium tracking-[-0.02em] text-ink outline-none">
             Project brief
           </h3>
         </div>
-        <div className="divide-y divide-border/70">
+        <div className="divide-y divide-hairline">
           {draft.brief.map((field) => (
             <LineGroup key={field.id} list={field.id} heading={field.heading} lines={field.lines} dispatch={dispatch} />
           ))}
@@ -43,21 +43,21 @@ export function BriefTab({ draft, dispatch }: BriefTabProps) {
 
       <section
         aria-labelledby="checklist-title"
-        className="animate-fade-up overflow-hidden rounded-2xl border bg-card shadow-panel motion-reduce:animate-none"
+        className="animate-fade-up overflow-hidden rounded-xl bg-card shadow-panel motion-reduce:animate-none"
         style={{ animationDelay: "120ms" }}
       >
-        <div className="flex items-center gap-2.5 border-b bg-confirmed-bg/60 px-4 py-3 sm:px-5">
-          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-confirmed shadow-sm">
+        <div className="flex items-center gap-2.5 border-b border-hairline px-4 py-3.5 sm:px-5">
+          <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-confirmed-bg text-confirmed">
             <ListChecks className="size-4" />
           </span>
-          <h3 id="checklist-title" className="text-base font-semibold text-ink">
+          <h3 id="checklist-title" className="text-base font-medium tracking-[-0.02em] text-ink">
             Deliverables checklist
           </h3>
         </div>
         <div>
           {draft.checklist.length === 0 && (
             <p className="flex items-center gap-2.5 px-4 pt-4 text-sm leading-6 text-muted-foreground sm:px-5">
-              <CircleDashed aria-hidden="true" className="size-5 shrink-0 text-[#64738a]" />
+              <CircleDashed aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 break-words">
                 {draft.edited ? "No items." : "Nothing is confirmed yet, so there is nothing to list."}
               </span>
@@ -85,7 +85,7 @@ function LineGroup({ list, heading, lines, dispatch }: LineGroupProps) {
   return (
     <div className="space-y-1.5 px-2.5 py-4 sm:px-3.5">
       {!isChecklist && (
-        <h4 className="px-2.5 text-sm font-bold tracking-wider text-[#5d6c82] uppercase">{heading}</h4>
+        <h4 className="px-2.5 text-sm font-medium tracking-[-0.01em] text-ink-soft">{heading}</h4>
       )}
       {lines.length > 0 && (
         <ul className="space-y-0.5">
@@ -99,7 +99,7 @@ function LineGroup({ list, heading, lines, dispatch }: LineGroupProps) {
                 line.source === "client" ? (
                   <CircleCheck aria-hidden="true" className="mt-3 ml-2 size-5 shrink-0 text-confirmed sm:mt-2.5" />
                 ) : (
-                  <Circle aria-hidden="true" className="mt-3 ml-2 size-5 shrink-0 text-[#64738a] sm:mt-2.5" />
+                  <Circle aria-hidden="true" className="mt-3 ml-2 size-5 shrink-0 text-muted-foreground sm:mt-2.5" />
                 )
               )}
               <div className="min-w-0 flex-1">

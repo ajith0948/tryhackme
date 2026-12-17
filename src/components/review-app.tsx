@@ -67,7 +67,7 @@ export function ReviewApp({ chat, dispatch, send, focusPaste, visible = true, lo
         {chat.status === "failed" && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3"
           >
             <p className="flex min-w-0 items-start gap-2 break-words text-ink">
               <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-destructive" />
@@ -77,7 +77,7 @@ export function ReviewApp({ chat, dispatch, send, focusPaste, visible = true, lo
               ref={tryAgain}
               type="button"
               onClick={review}
-              className="flex min-h-11 items-center gap-2 rounded-lg border bg-card px-4 text-sm font-semibold text-primary outline-none hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-11 items-center gap-2 rounded-lg bg-card px-4 text-sm font-medium text-ink shadow-panel outline-none hover:shadow-lift focus-visible:ring-2 focus-visible:ring-ring"
             >
               <RotateCcw aria-hidden="true" className="size-4" />
               Try again

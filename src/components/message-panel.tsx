@@ -150,7 +150,7 @@ export function MessagePanel({
       {/* The bubble: the text straight inside it. On a laptop a very long message scrolls inside, not the page. */}
       <div
         ref={box}
-        className="w-fit max-w-full min-w-0 rounded-3xl rounded-br-md border border-brand/15 bg-brand-soft px-5 py-4 lg:max-h-80 lg:overflow-y-auto"
+        className="w-fit max-w-full min-w-0 rounded-2xl rounded-br-sm border border-hairline bg-brand-soft px-5 py-4 lg:max-h-80 lg:overflow-y-auto"
       >
         <div
           onFocus={openOnKeyboardFocus}
@@ -166,13 +166,13 @@ export function MessagePanel({
                 key={turn}
                 ref={turn > 0 && turn === replies ? newestReply : undefined}
                 className={cn(
-                  turn > 0 && "border-t border-dashed border-[#cfd8e6] pt-4",
+                  turn > 0 && "border-t border-dashed border-hairline pt-4",
                   newestOnly && turn < replies && "max-lg:hidden",
                   newestOnly && turn === replies && "max-lg:border-t-0 max-lg:pt-0",
                 )}
               >
                 {replies > 0 && (
-                  <h3 className="flex items-center gap-1.5 text-sm font-semibold text-primary">
+                  <h3 className="flex items-center gap-1.5 text-sm font-medium text-ink-soft">
                     {turn === 0 ? (
                       <MessageSquareText aria-hidden="true" className="size-4 shrink-0" />
                     ) : (
@@ -222,7 +222,7 @@ export function MessagePanel({
             variant="ghost"
             aria-expanded={expanded}
             onClick={onToggleExpanded}
-            className="mt-2 flex min-h-11 w-fit gap-1.5 rounded-xl px-3 text-sm text-primary hover:bg-brand-soft lg:hidden"
+            className="mt-2 flex min-h-11 w-fit gap-1.5 rounded-lg px-3 text-sm text-ink hover:bg-brand-soft lg:hidden"
           >
             {expanded ? "Show less" : replies > 0 ? "Show the whole conversation" : "Show all"}
             <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", expanded && "rotate-180")} />
@@ -238,7 +238,7 @@ export function MessagePanel({
           type="button"
           variant="ghost"
           onClick={onStartAgain}
-          className="mt-1 min-h-11 gap-2 rounded-xl px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-ink focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none"
+          className="mt-1 min-h-11 gap-2 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-ink focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none"
         >
           <RotateCcw aria-hidden="true" className="size-4" />
           Start again

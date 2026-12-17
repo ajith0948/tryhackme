@@ -33,11 +33,11 @@ interface VerdictCardProps {
   onAddReply(): void;
 }
 
-const LOOK: Record<VerdictKind, { icon: LucideIcon; card: string; tile: string; title: string }> = {
-  ready: { icon: CircleCheckBig, card: "border-confirmed/25 bg-confirmed-bg", tile: "text-confirmed", title: "text-confirmed" },
-  almost: { icon: MessageCircleQuestionMark, card: "border-brand/20 bg-brand-soft", tile: "text-primary", title: "text-primary" },
-  open: { icon: CircleAlert, card: "border-unclear/25 bg-unclear-bg", tile: "text-unclear", title: "text-unclear" },
-  quick: { icon: Zap, card: "border-border bg-panel", tile: "text-muted-foreground", title: "text-ink" },
+const LOOK: Record<VerdictKind, { icon: LucideIcon; tile: string; title: string }> = {
+  ready: { icon: CircleCheckBig, tile: "bg-confirmed-bg text-confirmed", title: "text-confirmed" },
+  almost: { icon: MessageCircleQuestionMark, tile: "bg-teal-wash text-brand", title: "text-ink" },
+  open: { icon: CircleAlert, tile: "bg-unclear-bg text-unclear", title: "text-unclear" },
+  quick: { icon: Zap, tile: "bg-missing-bg text-missing", title: "text-ink" },
 };
 
 /** Rows of "Answered in the reply" shown before "Show more". */
@@ -75,18 +75,18 @@ export function VerdictCard({ chat, onShowQuestions, onShowBrief, onAddReply }: 
   const recap = v.kind === "ready" ? recapText(chat.draft) : "";
 
   const action =
-    "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold outline-none transition-all hover:-translate-y-0.5 focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transform-none motion-reduce:transition-none sm:w-auto";
+    "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-4 focus-visible:ring-brand/30 motion-reduce:transition-none sm:w-auto";
   const mainAction = (done: boolean) =>
     cn(
       action,
       // A fixed minimum width, so "Copied" does not make the buttons beside it jump.
-      "bg-primary text-primary-foreground shadow-panel hover:shadow-lift sm:min-w-40",
+      "bg-primary text-primary-foreground hover:bg-ink-soft sm:min-w-40",
       done && "bg-confirmed text-white",
     );
-  const otherAction = cn(action, "border border-brand/20 bg-card text-primary hover:bg-white hover:shadow-panel");
+  const otherAction = cn(action, "bg-card text-ink shadow-panel hover:bg-paper hover:shadow-lift");
   const copyBriefAction = cn(otherAction, "sm:min-w-40");
   const textLink =
-    "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-secondary-foreground underline decoration-secondary-foreground/40 underline-offset-4 outline-none transition-colors hover:decoration-secondary-foreground focus-visible:ring-2 focus-visible:ring-ring";
+    "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-ink underline decoration-ink/30 underline-offset-4 outline-none transition-colors hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ring";
 
   const showAnswered = afterReply && answered.length > 0;
   // After a reply that settled nothing new while questions are still open, say so, so the user knows the reply was read.
@@ -96,7 +96,7 @@ export function VerdictCard({ chat, onShowQuestions, onShowBrief, onAddReply }: 
   return (
     <section
       aria-labelledby="verdict-title"
-      className={cn("animate-pop rounded-2xl border p-4 motion-reduce:animate-none sm:p-5", look.card)}
+      className="animate-pop rounded-xl bg-card p-4 shadow-panel motion-reduce:animate-none sm:p-5"
     >
       <div className="flex items-start gap-3.5">
         {/* Keyed by the verdict, so the icon pops again when the verdict changes (e.g. the last question removed). */}
@@ -104,29 +104,29 @@ export function VerdictCard({ chat, onShowQuestions, onShowBrief, onAddReply }: 
           key={v.kind}
           aria-hidden="true"
           className={cn(
-            "relative grid size-11 shrink-0 animate-pop place-items-center rounded-xl bg-white shadow-sm motion-reduce:animate-none",
+            "relative grid size-10 shrink-0 animate-pop place-items-center rounded-full motion-reduce:animate-none",
             look.tile,
             v.kind === "ready" && "ring-4 ring-confirmed/15 [animation-delay:150ms]",
           )}
         >
-          <Icon className="size-6" />
+          <Icon className="size-5" />
           {v.kind === "ready" && (
             <Sparkles className="absolute -top-1.5 -right-1.5 size-4 animate-pop text-confirmed [animation-delay:400ms] motion-reduce:animate-none" />
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <h3 id="verdict-title" className={cn("text-lg leading-tight font-bold tracking-[-0.01em]", look.title)}>
+          <h3 id="verdict-title" className={cn("text-xl leading-tight font-medium tracking-[-0.035em]", look.title)}>
             {VERDICT_TITLE[v.kind]}
           </h3>
-          <p className="mt-1 text-sm leading-6 break-words text-ink">{verdictLine(v, { afterReply, nothingAsked, replyConfirmed: answered.length > 0 })}</p>
+          <p className="mt-1 text-sm leading-6 break-words text-ink-soft">{verdictLine(v, { afterReply, nothingAsked, replyConfirmed: answered.length > 0 })}</p>
         </div>
       </div>
 
       {(showAnswered || nothingNew || asking) && (
-        <div className="mt-4 space-y-4 rounded-xl bg-white/75 p-3.5 sm:p-4">
+        <div className="mt-4 space-y-4 border-t border-hairline pt-4">
           {showAnswered && (
             <div>
-              <h4 className="text-sm font-semibold text-ink">Answered in the reply</h4>
+              <h4 className="text-sm font-medium text-ink">Answered in the reply</h4>
               <ul id={answeredId} className="mt-2 space-y-2">
                 {rows.map((row, index) => {
                   const text = answeredText(row.topic, row.items, row.excluded);
@@ -138,7 +138,7 @@ export function VerdictCard({ chat, onShowQuestions, onShowBrief, onAddReply }: 
                     >
                       <CircleCheck aria-hidden="true" className="mt-[3px] size-[18px] shrink-0 text-confirmed" />
                       <span className="min-w-0 break-words">
-                        <strong className="font-semibold">{row.topic}</strong>
+                        <strong className="font-medium">{row.topic}</strong>
                         {text !== "" && `: ${text}`}
                       </span>
                     </li>
@@ -166,13 +166,13 @@ export function VerdictCard({ chat, onShowQuestions, onShowBrief, onAddReply }: 
           {nothingNew && <p className="text-sm leading-6 text-ink">The reply didn&apos;t confirm anything new.</p>}
 
           {asking && (
-            <div className={cn((showAnswered || nothingNew) && "border-t border-black/5 pt-3.5")}>
-              <h4 className="text-sm font-semibold text-ink">Still to ask</h4>
+            <div className={cn((showAnswered || nothingNew) && "border-t border-hairline pt-4")}>
+              <h4 className="text-sm font-medium text-ink">Still to ask</h4>
               {/* The numbers are printed, not list markers: a browser does not renumber markers when an item goes. */}
               <ol role="list" className="mt-2 space-y-1.5 text-sm leading-6 text-ink">
                 {shownQuestions.map((question, index) => (
                   <li key={question.id} className="flex gap-2">
-                    <span aria-hidden="true" className="w-5 shrink-0 text-right font-semibold tabular-nums">
+                    <span aria-hidden="true" className="w-5 shrink-0 pt-px text-right font-mono text-xs leading-6 text-muted-foreground">
                       {index + 1}.
                     </span>{" "}
                     <span className="min-w-0 break-words">{question.text}</span>
@@ -208,12 +208,12 @@ export function VerdictCard({ chat, onShowQuestions, onShowBrief, onAddReply }: 
       )}
 
       {v.kind === "ready" && recap !== "" && (
-        <div className="mt-4 rounded-xl bg-white/75 p-3.5 sm:p-4">
-          <h4 className="text-sm font-semibold text-ink">Get it in writing</h4>
-          <p className="mt-1 text-sm leading-6 text-ink">
+        <div className="mt-4 border-t border-hairline pt-4">
+          <h4 className="text-sm font-medium text-ink">Get it in writing</h4>
+          <p className="mt-1 text-sm leading-6 text-ink-soft">
             Send the client this recap. When they reply YES, you both have the agreement in writing.
           </p>
-          <pre className="mt-2 max-h-48 overflow-auto rounded-lg border bg-white p-3 font-sans text-sm leading-6 whitespace-pre-wrap text-ink">
+          <pre className="mt-2.5 max-h-48 overflow-auto rounded-lg border border-hairline bg-paper p-3.5 font-sans text-sm leading-6 whitespace-pre-wrap text-ink">
             {recap}
           </pre>
         </div>

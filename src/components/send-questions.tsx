@@ -62,13 +62,13 @@ function Picker<T extends string>({ legend, name, options, value, onChange }: Pi
   return (
     <fieldset className="min-w-0">
       <legend className="mb-1.5 text-sm font-medium text-ink">{legend}</legend>
-      <div className="inline-flex flex-wrap gap-1 rounded-xl bg-panel p-1">
+      <div className="inline-flex flex-wrap gap-1 rounded-lg bg-panel p-1">
         {options.map((option) => (
           <label
             key={option.id}
             className={cn(
-              "flex min-h-11 cursor-pointer items-center rounded-lg px-3.5 text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring sm:min-h-9",
-              option.id === value ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-ink",
+              "flex min-h-11 cursor-pointer items-center rounded-md px-3.5 text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring sm:min-h-9",
+              option.id === value ? "bg-card text-brand shadow-panel" : "text-muted-foreground hover:text-ink",
             )}
           >
             <input
@@ -103,9 +103,9 @@ export function SendQuestions({ questions, followUp = false }: SendQuestionsProp
   const label = choice.format === "email" ? "Copy email" : "Copy message";
 
   return (
-    <section aria-labelledby="send-title" className="space-y-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
-      <h4 id="send-title" className="flex items-center gap-2 text-base font-semibold text-ink">
-        <Languages aria-hidden="true" className="size-5 text-brand" />
+    <section aria-labelledby="send-title" className="space-y-4 rounded-xl bg-card p-4 shadow-panel sm:p-5">
+      <h4 id="send-title" className="flex items-center gap-2 text-base font-medium tracking-[-0.02em] text-ink">
+        <Languages aria-hidden="true" className="size-[18px] text-ink-soft" />
         Send them to your client
       </h4>
       <div className="flex flex-wrap gap-x-6 gap-y-3">
@@ -117,13 +117,13 @@ export function SendQuestions({ questions, followUp = false }: SendQuestionsProp
           type="checkbox"
           checked={choice.withChoices}
           onChange={(event) => change({ withChoices: event.target.checked })}
-          className="size-4 accent-[var(--color-brand,#2f6bdf)]"
+          className="size-4 accent-[var(--color-ink)]"
         />
         Add answer choices (a, b, c), so the client can reply in a few letters
       </label>
       <pre
         aria-label="Message preview"
-        className="max-h-80 overflow-auto rounded-xl border bg-panel/60 p-3 font-sans text-sm leading-6 whitespace-pre-wrap break-words text-ink"
+        className="max-h-80 overflow-auto rounded-lg border border-hairline bg-paper p-3.5 font-sans text-sm leading-6 whitespace-pre-wrap break-words text-ink"
       >
         {text}
       </pre>
@@ -139,7 +139,7 @@ export function SendQuestions({ questions, followUp = false }: SendQuestionsProp
         aria-label={label}
         onClick={() => copy(id, label, text)}
         className={cn(
-          "h-11 gap-2 rounded-xl px-4 text-sm font-semibold",
+          "h-11 gap-2 rounded-lg px-4 text-sm font-medium hover:bg-ink-soft",
           copied === id && "bg-confirmed text-white hover:bg-confirmed",
         )}
       >
