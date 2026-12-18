@@ -80,7 +80,7 @@ describe("the settings of Better Auth", () => {
       revokeSessionsOnPasswordReset: true,
     });
     expect(o.emailVerification).toMatchObject({ sendOnSignUp: true, sendOnSignIn: true, autoSignInAfterVerification: true });
-    expect(o.session).toMatchObject({ expiresIn: 604_800, updateAge: 86_400 });
+    expect(o.session).toMatchObject({ expiresIn: 2_592_000, updateAge: 86_400 });
     expect(o.session.cookieCache).toEqual({ enabled: true, maxAge: 300, strategy: "jwt" });
     expect(o.user.deleteUser.enabled).toBe(true);
     expect(o.advanced.defaultCookieAttributes).toEqual({ httpOnly: true, sameSite: "lax" });

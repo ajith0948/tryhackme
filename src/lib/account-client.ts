@@ -23,7 +23,7 @@ const DONE_PAGE = "/auth/done";
 /** The same page in the small window. It closes itself there, and only there. */
 const DONE_IN_WINDOW = "/auth/done?window=small";
 /** Where a login by Google or GitHub in the same tab ends. */
-const APP_PAGE = "/app";
+const HOME_PAGE = "/";
 
 const ok: AccountOutcome = { ok: true };
 
@@ -301,7 +301,7 @@ async function signedIn(): Promise<boolean> {
 /**
  * Opens the provider in a small window, so the login page stays where it is.
  * The window must open in the same click, before any await, or the browser blocks it.
- * `sameTab` leaves this page instead and ends at the app.
+ * `sameTab` leaves this page instead and ends at the home page.
  */
 export async function signInWith(provider: SocialProvider, sameTab = false): Promise<AccountOutcome> {
   const small = sameTab ? null : openSmallWindow();
@@ -320,8 +320,8 @@ export async function signInWith(provider: SocialProvider, sameTab = false): Pro
   try {
     const { data, error } = await auth().signIn.social({
       provider,
-      // In the same tab (the window was blocked) a login that worked goes straight back to the app.
-      callbackURL: small ? DONE_IN_WINDOW : APP_PAGE,
+      // In the same tab (the window was blocked) a login that worked ends at the home page, like every login.
+      callbackURL: small ? DONE_IN_WINDOW : HOME_PAGE,
       errorCallbackURL: small ? DONE_IN_WINDOW : DONE_PAGE,
       // We send the window to the address ourselves.
       disableRedirect: !!small,

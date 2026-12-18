@@ -72,11 +72,11 @@ export function LoginCard({ methods, initialView }: LoginCardProps) {
   const screen: AuthView | "off" = !anyOn ? "off" : view;
   const headingRef = useHeadingFocus<HTMLHeadingElement>(screen);
 
-  // Logged in (here, in the small window, or in another tab): the app is the next page.
+  // Logged in (here, in the small window, or in another tab): the home page is next, with its "Open the app" button.
   const account = useAccount(true);
   const loggedIn = account.user !== null;
   useEffect(() => {
-    if (loggedIn) window.location.assign("/app");
+    if (loggedIn) window.location.assign("/");
   }, [loggedIn]);
 
   // The code box takes focus when it appears, after the heading has been focused.

@@ -17,7 +17,7 @@ export function TryWithout({ demoOn }: { demoOn: boolean }) {
     setError(null);
     const outcome = await signIn({ email: DEMO_ACCOUNT.email, password: DEMO_ACCOUNT.password });
     if (outcome.ok) {
-      window.location.replace("/app");
+      window.location.replace("/");
       return;
     }
     setError(outcome);

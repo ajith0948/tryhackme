@@ -7,7 +7,7 @@ import { AuthPage } from "@/components/account/auth-page";
 
 export const metadata: Metadata = { title: "Log in · BriefReady" };
 
-/** Logged in: straight to the app. If the database is down, the login card is shown as for a visitor. */
+/** Logged in: back to the home page. If the database is down, the login card is shown as for a visitor. */
 export default async function LoginPage() {
   let user = null;
   try {
@@ -15,6 +15,6 @@ export default async function LoginPage() {
   } catch {
     user = null;
   }
-  if (user) redirect("/app");
+  if (user) redirect("/");
   return <AuthPage methods={loginMethods()} initialView="login" />;
 }

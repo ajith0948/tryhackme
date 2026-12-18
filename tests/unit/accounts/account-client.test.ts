@@ -391,7 +391,7 @@ describe("signInWith", () => {
     // The person chose "Go on in this tab": the page goes to the provider, and a login that worked comes back to the app.
     expect(await signInWith("google", true)).toEqual({ ok: true });
     expect(client.signIn.social).toHaveBeenCalledWith(
-      expect.objectContaining({ disableRedirect: false, callbackURL: "/app", errorCallbackURL: "/auth/done" }),
+      expect.objectContaining({ disableRedirect: false, callbackURL: "/", errorCallbackURL: "/auth/done" }),
     );
   });
 

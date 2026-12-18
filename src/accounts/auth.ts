@@ -353,7 +353,8 @@ export function buildOptions(pool: Pool) {
     },
 
     session: {
-      expiresIn: 7 * 24 * 60 * 60,
+      // Stays logged in until Log out: 30 days, renewed each day the app is used.
+      expiresIn: 30 * 24 * 60 * 60,
       updateAge: 24 * 60 * 60,
       // Five minutes of signed cookie saves a database read on most requests. getSessionUser() skips it.
       cookieCache: { enabled: true, maxAge: 5 * 60, strategy: "jwt" as const },

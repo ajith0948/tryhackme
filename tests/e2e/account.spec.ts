@@ -73,6 +73,9 @@ test("the whole way: sign up, code, app, log out, forgot password, delete accoun
   await expect(card(page).getByText("That code isn't right.")).toBeVisible();
   await codeBox(page).fill(code);
   await submit(page).click();
+  // Logged in: the home page, whose button opens the app.
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: "Open the app" }).first().click();
   await expect(page).toHaveURL(/\/app$/);
 
   // The app: a sample, a review, then the client's reply.
@@ -109,6 +112,8 @@ test("the whole way: sign up, code, app, log out, forgot password, delete accoun
   await codeBox(page).fill(await codeFor(email, "password code"));
   await card(page).getByRole("textbox", { name: "New password", exact: true }).fill(NEW_PASSWORD);
   await submit(page).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: "Open the app" }).first().click();
   await expect(page).toHaveURL(/\/app$/);
 
   // Delete the account: back to the landing page, and the login no longer works.

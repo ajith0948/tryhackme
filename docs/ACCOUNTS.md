@@ -10,9 +10,9 @@ Updated 16 December. BriefReady is for people who are logged in. Three things:
 
 | Address | Who sees what |
 |---|---|
-| `/` | A visitor: the landing page. A person who is logged in goes to `/app` |
-| `/login`, `/signup` | The login card on its own page. A person who is logged in goes to `/app` |
-| `/app` | The app (chats on the left, profile at the bottom left). A visitor goes to `/login` |
+| `/` | The landing page for everyone. Logged in, its buttons say "Open the app" instead of Sign up |
+| `/login`, `/signup` | The login card on its own page. A person who is logged in goes to `/`. Every login ends at `/` |
+| `/app` | The app (chats on the left, profile at the bottom left). A visitor uses it as a guest |
 | `/auth/done` | The end of the Google or GitHub window. Nothing else uses it |
 | `POST /api/review` | `401` "Please log in to use BriefReady." for a visitor. `503` when the login cannot be checked |
 
@@ -115,7 +115,7 @@ Login needs **Node.js 24.7 or newer** (Argon2id is new in Node's `crypto`).
 - Google and GitHub with PKCE and state (Better Auth does this). No OAuth tokens are kept.
 - A Google or GitHub login never joins an account that was made another way (`disableImplicitLinking`, with
   `requireLocalEmailVerified` as a second lock). The person logs in the way they did the first time, or uses Forgot password.
-- Session: 7 days, renewed daily. `cookieCache`: on, 300 seconds, `strategy: "jwt"`. The pages read the session from the database.
+- Session: 30 days, renewed daily (stays logged in until Log out). `cookieCache`: on, 300 seconds, `strategy: "jwt"`. The pages read the session from the database.
 - `deleteUser` on. Password users type their password. Others need a login from the last day.
 - Telemetry off. Cookies HttpOnly, SameSite=Lax, Secure in production.
 - On Vercel the visitor's address comes from `x-vercel-forwarded-for` only.
