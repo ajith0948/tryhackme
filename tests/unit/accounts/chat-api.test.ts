@@ -35,7 +35,7 @@ describe.skipIf(!url)("the chats API on a real database", () => {
     await admin.query(`CREATE SCHEMA ${schema}`);
     await admin.end();
     pool = new Pool({ connectionString: url, max: 5, options: `-c search_path=${schema}` });
-    await pool.query(`CREATE TABLE "user" (id text PRIMARY KEY)`);
+    await pool.query(`CREATE TABLE "user" (id text PRIMARY KEY, email text)`);
     await pool.query(`CREATE TABLE chat (
       user_id    text        NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
       id         text        NOT NULL,
