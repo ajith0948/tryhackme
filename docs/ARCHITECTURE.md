@@ -33,8 +33,8 @@ exact words on screen are in [CHATS.md](CHATS.md).
 
 ## Accounts and saved chats
 
-Only people who are logged in can use the app (`/app`). A visitor sees the landing page at `/`, and `POST /api/review` answers
-`401` to a visitor. The details, the limits and the steps to switch it on are in
+Anyone can use the app (`/app`). A visitor is a guest: 10 reviews an hour, and chats stay in the browser tab. People who log
+in get 30 reviews an hour and their chats are saved. The details, the limits and the steps to switch it on are in
 [ACCOUNTS.md](ACCOUNTS.md).
 
 ```
@@ -112,6 +112,6 @@ data, so the screen could be finished before the engine.
 | The AI cites a sentence number and exact words | We can prove every quote, or reject it |
 | Our templates write the brief and questions | Nothing invented can reach the client |
 | One AI call per review | Fast, free, and only one thing that can fail |
-| Login is needed to use the app | Only logged-in people use the AI, so the free limit is not used up by strangers. The text is stored only for them, encrypted |
+| Guests can use the app, with a lower limit | Anyone can try it without an account, and the rate limits keep the free AI quota safe. Text is stored only for people who log in, encrypted |
 | Saved chats are encrypted before they reach the database | Client messages are private, even from someone who can read the database. Their owner can delete them |
 | Users are in our own database | No other company holds our accounts. Passwords are kept only as Argon2id hashes |

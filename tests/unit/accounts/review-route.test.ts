@@ -45,7 +45,7 @@ describe("POST /api/review: logged in or guest", () => {
     expect(response.status).toBe(429);
     const body = await response.json();
     expect(body.error.code).toBe("rate_limited");
-    expect(body.error.message).toMatch(/demo account/);
+    expect(body.error.message).toMatch(/Sign up free, or log in/);
     expect(handleReview).not.toHaveBeenCalled();
   });
 

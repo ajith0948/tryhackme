@@ -37,7 +37,7 @@ export function AuthPage({ methods, initialView }: { methods: LoginMethods; init
         </aside>
 
         <div className="mx-auto flex w-full max-w-md flex-col gap-4">
-          <TryWithout demoOn={methods.email} />
+          <TryWithout />
           <LoginCard methods={methods} initialView={initialView} />
         </div>
       </main>

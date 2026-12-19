@@ -55,11 +55,7 @@ export function Opening({ loggedIn = false }: { loggedIn?: boolean }) {
           </p>
         ) : (
           <p className="mt-3 text-sm text-muted-foreground">
-            Or{" "}
-            <Link href="/login" className={LINK}>
-              use the demo account
-            </Link>{" "}
-            (its login is on the login page).{" "}
+            As a guest you can review 10 messages an hour, no account needed.{" "}
             <Link href="#how" className={LINK}>
               {HOW_LABEL}
             </Link>

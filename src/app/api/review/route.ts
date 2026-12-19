@@ -31,7 +31,7 @@ export async function POST(request: Request): Promise<Response> {
     return refuse(
       429,
       "rate_limited",
-      "Guests can review 10 messages an hour. Log in, or use the demo account on the login page, to keep going.",
+      "Guests can review 10 messages an hour. Sign up free, or log in, to keep going.",
     );
   }
   return handleReview(request);

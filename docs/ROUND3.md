@@ -7,9 +7,6 @@ Round 3 runs 16 Dec 23:59 to 19 Dec 23:59 IST. Everything below was built inside
 
 - **Guest mode.** "Try it now, no sign-up" on the landing page, or "Continue as a guest" on the login page.
   A guest's chats stay in the browser tab only. Guests get 10 reviews an hour (logged-in users get more).
-- **Demo account.** Its email and password are shown on the login page, with a one-click "Log in with the demo
-  account" button. The demo account can't be deleted or have its password reset, and it keeps at most 99 chats
-  (the oldest go first), so it never fills up. Set it up once with `npm run demo:setup`.
 
 ## The three improvements we promised
 

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { EXPECTED_BAKERY } from "../../src/contract/expected";
 
 /**
- * A visitor with no account: the login page offers a guest visit (and the demo account when email login is on), and a
+ * A visitor with no account: the login page offers a guest visit, and a
  * guest can review a message. /api/review is faked, so no AI is used. Needs no database and no MAIL_LOG.
  */
 test("a guest can review a message without an account", async ({ page }) => {
